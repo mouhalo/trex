@@ -1,0 +1,380 @@
+package com.rex.transactions.data.remote.services
+
+import android.util.Log
+import com.google.gson.Gson
+import com.google.gson.annotations.SerializedName
+import com.google.gson.reflect.TypeToken
+import com.rex.transactions.data.remote.api.OpenAIApi
+import com.rex.transactions.data.remote.dto.ExtractedTransaction
+import com.rex.transactions.data.remote.dto.OpenAIRequest
+import com.rex.transactions.data.remote.dto.OpenAIRequestMessage
+import com.rex.transactions.data.remote.model.SMSMessage
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.delay
+
+/**
+ * OpenAI Service for extracting transactions from SMS using AI
+ */
+@Singleton
+class OpenAIService @Inject constructor(
+    private val openAIApi: OpenAIApi,
+    private val gson: Gson
+) {
+    
+    companion object {
+        private const val TAG = "OpenAIService"
+        // Clé API OpenAI
+        private const val OPENAI_API_KEY = "YOUR_OPENAI_API_KEY_HERE"
+    }
+    
+    /**
+     * Extract transaction from SMS text using OpenAI (single SMS)
+     */
+    suspend fun extractTransactionFromSMS(smsText: String): ExtractedTransaction? {
+        Log.d(TAG, "Analyse OpenAI du SMS: ${smsText.take(100)}...")
+        
+        try {
+            val prompt = """Analyse ce SMS et extrais les informations de transaction.
+
+Retourne UNIQUEMENT un JSON valide avec cette structure exacte :
+{
+  "montant": nombre_sans_devise,
+  "date": "YYYY-MM-DD HH:mm",
+  "destinataire": "nom_destinataire",
+  "reference": "code_reference",
+  "sens": "entree|sortie",
+  "service_ou_app": "nom_service"
+}
+
+Si aucune transaction n'est détectée, retourne : {"error": "no_transaction"}
+
+SMS à analyser : $smsText"""
+            
+            val request = OpenAIRequest(
+                model = "gpt-3.5-turbo",
+                messages = listOf(
+                    OpenAIRequestMessage(
+                        role = "user",
+                        content = prompt
+                    )
+                ),
+                maxTokens = 200
+            )
+            
+            val response = openAIApi.createChatCompletion(
+                authorization = "Bearer $OPENAI_API_KEY",
+                request = request
+            )
+            
+            if (response.isSuccessful) {
+                val openAIResponse = response.body()
+                val content = openAIResponse?.choices?.firstOrNull()?.message?.content
+                
+                if (content != null) {
+                    Log.d(TAG, "Réponse brute OpenAI: $content")
+                    
+                    try {
+                        val transaction = gson.fromJson(content, ExtractedTransaction::class.java)
+                        
+                        if (transaction.error != null) {
+                            Log.d(TAG, "Aucune transaction détectée par OpenAI: ${transaction.error}")
+                            return null
+                        }
+                        
+                        // Validation basique
+                        if (transaction.montant > 0) {
+                            Log.d(TAG, "Transaction extraite par OpenAI: ${transaction.montant} F CFA - ${transaction.sens}")
+                            return transaction
+                        } else {
+                            Log.d(TAG, "Montant invalide: ${transaction.montant}")
+                            return null
+                        }
+                        
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Erreur parsing JSON OpenAI: $content", e)
+                        return null
+                    }
+                } else {
+                    Log.e(TAG, "Réponse OpenAI vide")
+                    return null
+                }
+            } else {
+                Log.e(TAG, "Erreur API OpenAI: ${response.code()} - ${response.message()}")
+                return null
+            }
+            
+        } catch (e: Exception) {
+            Log.e(TAG, "Exception lors de l'appel OpenAI", e)
+            return null
+        }
+    }
+    
+    /**
+     * Extract transactions from multiple SMS in a single batch request (MUCH FASTER!)
+     * Now with intelligent token optimization and chunking
+     */
+    suspend fun extractTransactionsFromSMSBatch(
+        smsMessages: List<SMSMessage>,
+        onProgress: ((String) -> Unit)? = null
+    ): List<Pair<ExtractedTransaction, SMSMessage>> {
+        Log.d(TAG, "Analyse BATCH OPTIMISÉE de ${smsMessages.size} SMS")
+        onProgress?.invoke("Optimisation des SMS pour l'analyse BATCH...")
+        
+        if (smsMessages.isEmpty()) {
+            return emptyList()
+        }
+        
+        // Paramètres d'optimisation
+        val MAX_TOKENS_PER_REQUEST = 10000 // Réduit pour éviter les réponses tronquées
+        val ESTIMATED_TOKENS_PER_SMS = 100 // Augmenté car les réponses sont plus longues
+        val MAX_SMS_PER_BATCH = 80 // Réduit à 80 SMS par lot
+        
+        // Diviser les SMS en lots optimaux
+        val chunks = smsMessages.chunked(MAX_SMS_PER_BATCH)
+        Log.d(TAG, "Division en ${chunks.size} lot(s) de max $MAX_SMS_PER_BATCH SMS chacun")
+        
+        val allTransactions = mutableListOf<Pair<ExtractedTransaction, SMSMessage>>()
+        
+        chunks.forEachIndexed { chunkIndex, chunk ->
+            val chunkNumber = chunkIndex + 1
+            onProgress?.invoke("Traitement du lot $chunkNumber/${chunks.size} (${chunk.size} SMS)...")
+            
+            try {
+                // Préparer le contenu optimisé (format plus compact)
+                val smsContent = chunk.joinToString("\n---\n") { sms ->
+                    "ID:${sms.id}|${sms.sender}|${sms.body.take(200)}" // Limite le body à 200 chars
+                }
+                
+                // Prompt optimisé et plus court
+                val prompt = """Extrais les transactions de ces SMS.
+Format JSON requis:
+[{"sms_id":id,"montant":nombre,"date":"YYYY-MM-DD HH:mm","destinataire":"nom","reference":"ref","sens":"entree|sortie","service_ou_app":"service"}]
+Règles: montant=nombre sans devise, sens=entree(reçu)/sortie(envoyé)
+SMS:
+$smsContent"""
+                
+                Log.d(TAG, "Envoi du lot $chunkNumber (${prompt.length} caractères)")
+                
+                val request = OpenAIRequest(
+                    model = "gpt-3.5-turbo",
+                    messages = listOf(
+                        OpenAIRequestMessage(
+                            role = "system",
+                            content = "Tu es un extracteur de transactions financières. Réponds uniquement en JSON valide."
+                        ),
+                        OpenAIRequestMessage(
+                            role = "user",
+                            content = prompt
+                        )
+                    ),
+                    maxTokens = 3000, // Augmenté pour éviter les réponses tronquées
+                    temperature = 0.1 // Plus déterministe
+                )
+                
+                val response = openAIApi.createChatCompletion(
+                    authorization = "Bearer $OPENAI_API_KEY",
+                    request = request
+                )
+                
+                if (response.isSuccessful) {
+                    val openAIResponse = response.body()
+                    val content = openAIResponse?.choices?.firstOrNull()?.message?.content
+                    val finishReason = openAIResponse?.choices?.firstOrNull()?.finishReason
+                    
+                    if (content != null) {
+                        Log.d(TAG, "Réponse lot $chunkNumber reçue (finish_reason: $finishReason)")
+                        
+                        // Si la réponse a été tronquée, réduire la taille du lot
+                        if (finishReason == "length" && chunk.size > 50) {
+                            Log.w(TAG, "Réponse tronquée, subdivision du lot en cours...")
+                            val subChunks = chunk.chunked(chunk.size / 2)
+                            subChunks.forEach { subChunk ->
+                                val subResults = extractTransactionsFromSMSBatch(subChunk, onProgress)
+                                allTransactions.addAll(subResults)
+                            }
+                        } else {
+                            try {
+                                // Nettoyer la réponse (enlever les backticks markdown si présents)
+                                val cleanedContent = cleanJsonResponse(content)
+                                Log.d(TAG, "JSON nettoyé (${cleanedContent.length} chars)")
+                                
+                                // Parser le JSON
+                                val typeToken = object : TypeToken<List<ExtractedTransactionBatch>>() {}.type
+                                val batchTransactions: List<ExtractedTransactionBatch> = gson.fromJson(cleanedContent, typeToken)
+                                
+                                Log.d(TAG, "Lot $chunkNumber: ${batchTransactions.size} transactions extraites")
+                                
+                                // Mapper les transactions
+                                batchTransactions.forEach { batchTx ->
+                                    val originalSMS = chunk.find { it.id == batchTx.smsId }
+                                    if (originalSMS != null && batchTx.montant > 0) {
+                                        val extracted = ExtractedTransaction(
+                                            montant = batchTx.montant,
+                                            date = batchTx.date ?: "",
+                                            destinataire = batchTx.destinataire ?: "",
+                                            reference = batchTx.reference ?: "",
+                                            sens = batchTx.sens ?: "sortie",
+                                            serviceOuApp = batchTx.serviceOuApp ?: "",
+                                            error = null
+                                        )
+                                        allTransactions.add(extracted to originalSMS)
+                                    }
+                                }
+                                
+                            } catch (e: Exception) {
+                                Log.e(TAG, "Erreur parsing lot $chunkNumber", e)
+                                // Essayer de récupérer les transactions même si le JSON est partiel
+                                tryRecoverPartialJson(content, chunk)?.let { recoveredTransactions ->
+                                    allTransactions.addAll(recoveredTransactions)
+                                    Log.d(TAG, "${recoveredTransactions.size} transactions récupérées du JSON partiel")
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Log.e(TAG, "Erreur API lot $chunkNumber: ${response.code()}")
+                    
+                    // Si erreur de tokens, diviser encore plus
+                    if (response.code() == 400 && chunk.size > 10) {
+                        Log.d(TAG, "Lot trop grand, subdivision en cours...")
+                        val subChunks = chunk.chunked(chunk.size / 2)
+                        subChunks.forEach { subChunk ->
+                            val subResults = extractTransactionsFromSMSBatch(subChunk, onProgress)
+                            allTransactions.addAll(subResults)
+                        }
+                    }
+                }
+                
+                // Pause entre les lots pour éviter le rate limiting
+                if (chunkIndex < chunks.size - 1) {
+                    kotlinx.coroutines.delay(500)
+                }
+                
+            } catch (e: Exception) {
+                Log.e(TAG, "Exception lot $chunkNumber", e)
+                onProgress?.invoke("Erreur lot $chunkNumber: ${e.message}")
+            }
+        }
+        
+        onProgress?.invoke("Analyse terminée: ${allTransactions.size} transactions extraites")
+        Log.d(TAG, "Total final: ${allTransactions.size} transactions sur ${smsMessages.size} SMS")
+        
+        return allTransactions
+    }
+    
+    /**
+     * Nettoie la réponse JSON en enlevant les backticks markdown et autres artefacts
+     */
+    private fun cleanJsonResponse(response: String): String {
+        // Enlever les backticks markdown
+        var cleaned = response.trim()
+        
+        // Si la réponse commence par ```json ou ```
+        if (cleaned.startsWith("```json")) {
+            cleaned = cleaned.removePrefix("```json").trim()
+        } else if (cleaned.startsWith("```")) {
+            cleaned = cleaned.removePrefix("```").trim()
+        }
+        
+        // Si la réponse se termine par ```
+        if (cleaned.endsWith("```")) {
+            cleaned = cleaned.removeSuffix("```").trim()
+        }
+        
+        // S'assurer que c'est bien un tableau JSON
+        if (!cleaned.startsWith("[")) {
+            // Chercher le début du tableau
+            val arrayStart = cleaned.indexOf("[")
+            if (arrayStart > 0) {
+                cleaned = cleaned.substring(arrayStart)
+            }
+        }
+        
+        // Si le JSON est tronqué, essayer de le fermer proprement
+        if (!cleaned.endsWith("]")) {
+            Log.w(TAG, "JSON incomplet détecté, tentative de réparation...")
+            // Chercher la dernière accolade fermée complète
+            val lastCompleteObject = cleaned.lastIndexOf("}")
+            if (lastCompleteObject > 0) {
+                // Couper après le dernier objet complet et fermer le tableau
+                cleaned = cleaned.substring(0, lastCompleteObject + 1) + "]"
+                Log.d(TAG, "JSON réparé, longueur finale: ${cleaned.length}")
+            }
+        }
+        
+        return cleaned
+    }
+    
+    /**
+     * Essaie de récupérer les transactions depuis un JSON partiel ou mal formé
+     */
+    private fun tryRecoverPartialJson(
+        content: String, 
+        smsMessages: List<SMSMessage>
+    ): List<Pair<ExtractedTransaction, SMSMessage>>? {
+        try {
+            // Nettoyer d'abord
+            val cleaned = cleanJsonResponse(content)
+            
+            // Extraire tous les objets JSON valides un par un
+            val transactions = mutableListOf<Pair<ExtractedTransaction, SMSMessage>>()
+            val objectPattern = Regex("""\{\s*"sms_id"\s*:\s*(\d+)[^}]+\}""", RegexOption.MULTILINE)
+            
+            objectPattern.findAll(cleaned).forEach { match ->
+                try {
+                    val objectJson = match.value
+                    val batchTx = gson.fromJson(objectJson, ExtractedTransactionBatch::class.java)
+                    
+                    val originalSMS = smsMessages.find { it.id == batchTx.smsId }
+                    if (originalSMS != null && batchTx.montant > 0) {
+                        val extracted = ExtractedTransaction(
+                            montant = batchTx.montant,
+                            date = batchTx.date ?: "",
+                            destinataire = batchTx.destinataire ?: "",
+                            reference = batchTx.reference ?: "",
+                            sens = batchTx.sens ?: "sortie",
+                            serviceOuApp = batchTx.serviceOuApp ?: "",
+                            error = null
+                        )
+                        transactions.add(extracted to originalSMS)
+                    }
+                } catch (e: Exception) {
+                    // Ignorer les objets mal formés
+                }
+            }
+            
+            return if (transactions.isNotEmpty()) transactions else null
+            
+        } catch (e: Exception) {
+            Log.e(TAG, "Impossible de récupérer le JSON partiel", e)
+            return null
+        }
+    }
+}
+
+/**
+ * Data class for batch transaction extraction with SMS ID
+ */
+data class ExtractedTransactionBatch(
+    @SerializedName("sms_id")
+    val smsId: Long,
+    
+    @SerializedName("montant")
+    val montant: Double,
+    
+    @SerializedName("date")
+    val date: String?,
+    
+    @SerializedName("destinataire")
+    val destinataire: String?,
+    
+    @SerializedName("reference")
+    val reference: String?,
+    
+    @SerializedName("sens")
+    val sens: String?,
+    
+    @SerializedName("service_ou_app")
+    val serviceOuApp: String?
+)

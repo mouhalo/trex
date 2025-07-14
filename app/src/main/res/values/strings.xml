@@ -1,0 +1,39 @@
+<resources>
+    <string name="app_name">TREX</string>
+    <string name="title_home">Accueil</string>
+    <string name="title_capture">Capture</string>
+    <string name="title_transactions">Transactions</string>
+    <string name="title_statistics">Statistiques</string>
+    <string name="title_settings">Paramètres</string>
+    
+    <!-- Home Screen -->
+    <string name="welcome_message">Bienvenue dans TREX</string>
+    <string name="subtitle_home">Registre des Transactions</string>
+    <string name="btn_start_capture">Démarrer Capture</string>
+    <string name="btn_scan_sms">Scanner SMS</string>
+    <string name="recent_transactions">Transactions Récentes</string>
+    
+    <!-- Statistics -->
+    <string name="total_transactions">Total Transactions</string>
+    <string name="total_incoming">Total Reçu</string>
+    <string name="total_outgoing">Total Envoyé</string>
+    <string name="current_balance">Solde Actuel</string>
+    
+    <!-- Settings -->
+    <string name="openai_api_key">Clé API OpenAI</string>
+    <string name="capture_settings">Paramètres de Capture</string>
+    <string name="sms_settings">Paramètres SMS</string>
+    
+    <!-- General -->
+    <string name="save">Enregistrer</string>
+    <string name="cancel">Annuler</string>
+    <string name="delete">Supprimer</string>
+    <string name="edit">Modifier</string>
+    <string name="loading">Chargement...</string>
+    <string name="error_occurred">Une erreur s\'est produite</string>
+    
+    <!-- Permissions -->
+    <string name="permission_sms_rationale">L\'accès aux SMS est nécessaire pour analyser les notifications de transaction.</string>
+    <string name="permission_storage_rationale">L\'accès au stockage est nécessaire pour sauvegarder les captures d\'écran.</string>
+    
+</resources>

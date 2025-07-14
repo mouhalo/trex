@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="purple_200">#FFBB86FC</color>
+    <color name="purple_500">#FF6200EE</color>
+    <color name="purple_700">#FF3700B3</color>
+    <color name="teal_200">#FF03DAC5</color>
+    <color name="teal_700">#FF018786</color>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+    
+    <!-- TREX App Colors -->
+    <color name="green_500">#FF4CAF50</color>
+    <color name="green_700">#FF388E3C</color>
+    <color name="red_500">#FFF44336</color>
+    <color name="red_700">#FFD32F2F</color>
+    <color name="orange_500">#FFFF9800</color>
+    <color name="orange_700">#FFF57C00</color>
+    <color name="blue_500">#FF2196F3</color>
+    <color name="blue_700">#FF1976D2</color>
+    
+    <!-- Background Colors -->
+    <color name="background_light">#FFF5F5F5</color>
+    <color name="surface_light">#FFFFFFFF</color>
+    <color name="background_dark">#FF121212</color>
+    <color name="surface_dark">#FF1E1E1E</color>
+    
+    <!-- Additional Colors -->
+    <color name="background">@color/background_light</color>
+    <color name="primary_color">@color/blue_500</color>
+    <color name="warning_background">#FFFFF3CD</color>
+    
+    <!-- Service Colors -->
+    <color name="orange">#FFFF6B00</color>
+    <color name="wave_blue">#FF0055FF</color>
+    <color name="wari_green">#FF00C853</color>
+    <color name="free_money_red">#FFE91E63</color>
+    <color name="joni_joni_purple">#FF9C27B0</color>
+    <color name="gray">#FF757575</color>
+    
+    <!-- Transaction Colors -->
+    <color name="green">#FF4CAF50</color>
+    <color name="red">#FFF44336</color>
+    
+    <!-- UI Colors -->
+    <color name="primary_blue">#FF2196F3</color>
+    <color name="fab_pink">#FFE91E63</color>
+    
+    <!-- Additional Dark Theme Colors -->
+    <color name="gray_light">#FF9E9E9E</color>
+    
+</resources>

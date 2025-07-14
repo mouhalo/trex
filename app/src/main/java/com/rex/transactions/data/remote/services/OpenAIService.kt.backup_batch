@@ -1,0 +1,108 @@
+package com.rex.transactions.data.remote.services
+
+import android.util.Log
+import com.google.gson.Gson
+import com.rex.transactions.data.remote.api.OpenAIApi
+import com.rex.transactions.data.remote.dto.ExtractedTransaction
+import com.rex.transactions.data.remote.dto.OpenAIRequest
+import com.rex.transactions.data.remote.dto.OpenAIRequestMessage
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * OpenAI Service for extracting transactions from SMS using AI
+ */
+@Singleton
+class OpenAIService @Inject constructor(
+    private val openAIApi: OpenAIApi,
+    private val gson: Gson
+) {
+    
+    companion object {
+        private const val TAG = "OpenAIService"
+        // Clé API OpenAI
+        private const val OPENAI_API_KEY = "YOUR_OPENAI_API_KEY_HERE"
+    }
+    
+    /**
+     * Extract transaction from SMS text using OpenAI (single SMS)
+     */
+    suspend fun extractTransactionFromSMS(smsText: String): ExtractedTransaction? {
+        Log.d(TAG, "Analyse OpenAI du SMS: ${smsText.take(100)}...")
+        
+        try {
+            val prompt = """Analyse ce SMS et extrais les informations de transaction.
+
+Retourne UNIQUEMENT un JSON valide avec cette structure exacte :
+{
+  "montant": nombre_sans_devise,
+  "date": "YYYY-MM-DD HH:mm",
+  "destinataire": "nom_destinataire",
+  "reference": "code_reference",
+  "sens": "entree|sortie",
+  "service_ou_app": "nom_service"
+}
+
+Si aucune transaction n'est détectée, retourne : {"error": "no_transaction"}
+
+SMS à analyser : $smsText"""
+            
+            val request = OpenAIRequest(
+                model = "gpt-3.5-turbo",
+                messages = listOf(
+                    OpenAIRequestMessage(
+                        role = "user",
+                        content = prompt
+                    )
+                ),
+                maxTokens = 200
+            )
+            
+            val response = openAIApi.createChatCompletion(
+                authorization = "Bearer $OPENAI_API_KEY",
+                request = request
+            )
+            
+            if (response.isSuccessful) {
+                val openAIResponse = response.body()
+                val content = openAIResponse?.choices?.firstOrNull()?.message?.content
+                
+                if (content != null) {
+                    Log.d(TAG, "Réponse brute OpenAI: $content")
+                    
+                    try {
+                        val transaction = gson.fromJson(content, ExtractedTransaction::class.java)
+                        
+                        if (transaction.error != null) {
+                            Log.d(TAG, "Aucune transaction détectée par OpenAI: ${transaction.error}")
+                            return null
+                        }
+                        
+                        // Validation basique
+                        if (transaction.montant > 0) {
+                            Log.d(TAG, "Transaction extraite par OpenAI: ${transaction.montant} F CFA - ${transaction.sens}")
+                            return transaction
+                        } else {
+                            Log.d(TAG, "Montant invalide: ${transaction.montant}")
+                            return null
+                        }
+                        
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Erreur parsing JSON OpenAI: $content", e)
+                        return null
+                    }
+                } else {
+                    Log.e(TAG, "Réponse OpenAI vide")
+                    return null
+                }
+            } else {
+                Log.e(TAG, "Erreur API OpenAI: ${response.code()} - ${response.message()}")
+                return null
+            }
+            
+        } catch (e: Exception) {
+            Log.e(TAG, "Exception lors de l'appel OpenAI", e)
+            return null
+        }
+    }
+}

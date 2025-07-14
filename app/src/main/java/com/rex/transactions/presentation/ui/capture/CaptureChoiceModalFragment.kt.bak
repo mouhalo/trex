@@ -1,0 +1,60 @@
+package com.rex.transactions.presentation.ui.capture
+
+import android.os.Bundle
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import com.google.android.material.bottomsheet.BottomSheetDialogFragment
+import com.rex.transactions.databinding.ModalCaptureChoiceBinding
+
+/**
+ * Bottom Sheet Modal pour choisir le mode de capture
+ */
+class CaptureChoiceModalFragment(
+    private val onCaptureSelected: (CaptureMode) -> Unit
+) : BottomSheetDialogFragment() {
+    
+    private var _binding: ModalCaptureChoiceBinding? = null
+    private val binding get() = _binding!!
+    
+    override fun onCreateView(
+        inflater: LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?
+    ): View {
+        _binding = ModalCaptureChoiceBinding.inflate(inflater, container, false)
+        return binding.root
+    }
+    
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        
+        setupClickListeners()
+    }
+    
+    private fun setupClickListeners() {
+        binding.apply {
+            // Option Scan SMS
+            cardScanSms.setOnClickListener {
+                onCaptureSelected(CaptureMode.SMS)
+                dismiss()
+            }
+            
+            // Option Capture d'écran
+            cardScreenCapture.setOnClickListener {
+                onCaptureSelected(CaptureMode.SCREEN)
+                dismiss()
+            }
+            
+            // Bouton Annuler
+            btnCancel.setOnClickListener {
+                dismiss()
+            }
+        }
+    }
+    
+    override fun onDestroyView() {
+        super.onDestroyView()
+        _binding = null
+    }
+}

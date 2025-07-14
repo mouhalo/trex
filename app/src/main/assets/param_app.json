@@ -1,0 +1,16 @@
+{
+  "activation": {
+    "currentCode": null,
+    "expirationDate": null,
+    "isDemo": true,
+    "history": []
+  },
+  "configuration": {
+    "preferredWallets": ["OrangeMoney", "WAVE", "FreeMoney"],
+    "scanLimit": 30
+  },
+  "appInfo": {
+    "version": "1.0.0",
+    "lastUpdate": "2025-05-28"
+  }
+}

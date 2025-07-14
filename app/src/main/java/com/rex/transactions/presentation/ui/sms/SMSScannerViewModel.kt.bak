@@ -1,0 +1,97 @@
+package com.rex.transactions.presentation.ui.sms
+
+import com.rex.transactions.domain.entities.Settings
+import com.rex.transactions.domain.repository.SettingsRepository
+import com.rex.transactions.domain.repository.TransactionRepository
+import com.rex.transactions.domain.usecases.sms.ScanSMSUseCase
+import com.rex.transactions.domain.usecases.sms.ScanSMSResult
+import com.rex.transactions.presentation.common.BaseViewModel
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import javax.inject.Inject
+
+/**
+ * ViewModel for SMS Scanner Screen
+ */
+@HiltViewModel
+class SMSScannerViewModel @Inject constructor(
+    private val scanSMSUseCase: ScanSMSUseCase,
+    private val settingsRepository: SettingsRepository,
+    private val transactionRepository: TransactionRepository
+) : BaseViewModel() {
+    
+    private val _uiState = MutableStateFlow(SMSScannerUiState())
+    val uiState: StateFlow<SMSScannerUiState> = _uiState.asStateFlow()
+    
+    init {
+        loadSettings()
+    }
+    
+    private fun loadSettings() {
+        launchWithErrorHandling {
+            settingsRepository.getSettings().collect { settings ->
+                _uiState.value = _uiState.value.copy(
+                    selectedSenders = settings.selectedSenders
+                )
+            }
+        }
+    }
+    
+    fun startSMSScan() {
+        launchWithErrorHandling {
+            _uiState.value = _uiState.value.copy(
+                isScanning = true,
+                scanProgress = "Analyse des SMS en cours..."
+            )
+            
+            val result = scanSMSUseCase()
+            
+            result.fold(
+                onSuccess = { scanResult ->
+                    _uiState.value = _uiState.value.copy(
+                        isScanning = false,
+                        scanCompleted = true,
+                        scanResult = scanResult,
+                        scanProgress = "Scan terminé !"
+                    )
+                },
+                onFailure = { error ->
+                    _uiState.value = _uiState.value.copy(
+                        isScanning = false,
+                        scanProgress = "Erreur lors du scan"
+                    )
+                    handleError(error)
+                }
+            )
+        }
+    }
+    
+    fun onScanResultAcknowledged() {
+        _uiState.value = _uiState.value.copy(
+            scanCompleted = false,
+            scanResult = null
+        )
+    }
+    
+    fun updateSelectedSenders(senders: List<String>) {
+        launchWithErrorHandling {
+            settingsRepository.updateSelectedSenders(senders)
+            _uiState.value = _uiState.value.copy(
+                selectedSenders = senders
+            )
+        }
+    }
+}
+
+/**
+ * UI State for SMS Scanner Screen
+ */
+data class SMSScannerUiState(
+    val selectedSenders: List<String> = listOf("Orange Money", "Wave", "Wari"),
+    val isScanning: Boolean = false,
+    val scanProgress: String = "",
+    val scanCompleted: Boolean = false,
+    val scanResult: ScanSMSResult? = null
+)
