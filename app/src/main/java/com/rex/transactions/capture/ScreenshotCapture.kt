@@ -5,12 +5,13 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityService.ScreenshotResult
 import android.graphics.Bitmap
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import com.rex.transactions.automation.service.AutomationAccessibilityService
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeout
 import timber.log.Timber
 import java.util.concurrent.Executor
-import java.util.concurrent.Executors
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.resume
@@ -18,52 +19,74 @@ import kotlin.coroutines.resume
 @Singleton
 class ScreenshotCapture @Inject constructor() {
 
-    private val executor: Executor = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val mainExecutor = Executor { command -> mainHandler.post(command) }
 
     suspend fun capture(): Bitmap? {
         val service = AutomationAccessibilityService.getInstance()
         if (service == null) {
-            Timber.e("AccessibilityService not available for screenshot")
+            Timber.e("ScreenshotCapture: AccessibilityService not available")
             return null
         }
 
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-            Timber.e("takeScreenshot requires API 30+, current: ${Build.VERSION.SDK_INT}")
+            Timber.e("ScreenshotCapture: requires API 30+, current: ${Build.VERSION.SDK_INT}")
             return null
         }
 
         return try {
-            withTimeout(5000L) {
+            Timber.d("ScreenshotCapture: taking screenshot...")
+            withTimeout(10000L) {
                 suspendCancellableCoroutine { continuation ->
-                    service.takeScreenshot(
-                        0,
-                        executor,
-                        object : AccessibilityService.TakeScreenshotCallback {
-                            override fun onSuccess(result: ScreenshotResult) {
-                                val bitmap = Bitmap.wrapHardwareBuffer(
-                                    result.hardwareBuffer,
-                                    result.colorSpace
-                                )
-                                result.hardwareBuffer.close()
-                                if (bitmap != null) {
-                                    val softBitmap = bitmap.copy(Bitmap.Config.ARGB_8888, false)
-                                    bitmap.recycle()
-                                    continuation.resume(softBitmap)
-                                } else {
+                    try {
+                        service.takeScreenshot(
+                            0,
+                            mainExecutor,
+                            object : AccessibilityService.TakeScreenshotCallback {
+                                override fun onSuccess(result: ScreenshotResult) {
+                                    Timber.d("ScreenshotCapture: onSuccess called")
+                                    try {
+                                        val bitmap = Bitmap.wrapHardwareBuffer(
+                                            result.hardwareBuffer,
+                                            result.colorSpace
+                                        )
+                                        result.hardwareBuffer.close()
+                                        if (bitmap != null) {
+                                            val softBitmap = bitmap.copy(Bitmap.Config.ARGB_8888, false)
+                                            bitmap.recycle()
+                                            Timber.d("ScreenshotCapture: bitmap created ${softBitmap.width}x${softBitmap.height}")
+                                            continuation.resume(softBitmap)
+                                        } else {
+                                            Timber.e("ScreenshotCapture: wrapHardwareBuffer returned null")
+                                            continuation.resume(null)
+                                        }
+                                    } catch (e: Exception) {
+                                        Timber.e(e, "ScreenshotCapture: error processing screenshot result")
+                                        continuation.resume(null)
+                                    }
+                                }
+
+                                override fun onFailure(errorCode: Int) {
+                                    val errorMsg = when (errorCode) {
+                                        AccessibilityService.ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT ->
+                                            "interval too short (wait 1s between screenshots)"
+                                        AccessibilityService.ERROR_TAKE_SCREENSHOT_INTERNAL_ERROR ->
+                                            "internal error"
+                                        else -> "unknown error code: $errorCode"
+                                    }
+                                    Timber.e("ScreenshotCapture: FAILED - $errorMsg")
                                     continuation.resume(null)
                                 }
                             }
-
-                            override fun onFailure(errorCode: Int) {
-                                Timber.e("Screenshot failed with error code: $errorCode")
-                                continuation.resume(null)
-                            }
-                        }
-                    )
+                        )
+                    } catch (e: Exception) {
+                        Timber.e(e, "ScreenshotCapture: takeScreenshot threw exception")
+                        continuation.resume(null)
+                    }
                 }
             }
         } catch (e: Exception) {
-            Timber.e(e, "Screenshot capture failed")
+            Timber.e(e, "ScreenshotCapture: timeout or coroutine error")
             null
         }
     }

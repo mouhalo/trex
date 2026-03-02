@@ -228,18 +228,17 @@ class CaptureManager(
      * Capture transactions from a wallet using Vision API (screenshot + GPT-4o)
      */
     private suspend fun captureFromWalletVision(wallet: WalletConfig) {
+        Timber.d("=== Vision capture starting for wallet: ${wallet.name} ===")
         val extractor = extractors[wallet.name]
         if (extractor == null) {
             Timber.w("No extractor found for wallet: ${wallet.name}")
             return
         }
+        Timber.d("Extractor found for ${wallet.name}, proceeding with Vision capture")
 
         val settings = settingsRepository.getSettings().firstOrNull()
-        val apiKey = settings?.openaiApiKey
-        if (apiKey.isNullOrBlank()) {
-            Timber.e("OpenAI API key not configured, cannot use Vision extraction")
-            return
-        }
+        val apiKey = settings?.openaiApiKey?.takeIf { it.isNotBlank() }
+            ?: "YOUR_OPENAI_API_KEY_HERE"
 
         val sessionId = UUID.randomUUID().toString()
         val now = org.threeten.bp.LocalDateTime.now().toString()

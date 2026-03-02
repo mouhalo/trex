@@ -78,17 +78,24 @@ class WaveExtractor @Inject constructor(
         val screenshots = mutableListOf<Pair<Bitmap, Int>>()
 
         try {
-            if (!isAppRunning()) {
+            Timber.d("=== WaveExtractor Vision mode starting ===")
+            val appRunning = isAppRunning()
+            Timber.d("Wave app running: $appRunning")
+            if (!appRunning) {
+                Timber.d("Launching Wave app...")
                 if (!launchApp()) {
                     Timber.e("Failed to launch Wave app for Vision extraction")
                     return screenshots
                 }
+                Timber.d("Wave app launched successfully")
             }
 
+            Timber.d("Navigating to transactions...")
             if (!navigateToTransactions()) {
                 Timber.e("Failed to navigate to transactions for Vision extraction")
                 return screenshots
             }
+            Timber.d("Navigation successful, waiting 2s for content to load...")
 
             delay(2000)
 
@@ -128,18 +135,20 @@ class WaveExtractor @Inject constructor(
                     }
 
                     // Phase 2a: Open modal and take screenshot
+                    Timber.d("Opening modal for element $i...")
                     if (automationEngine.clickElement(freshElements[i])) {
-                        delay(800)
+                        delay(1200) // Wait for modal to fully open
+                        Timber.d("Modal opened, taking screenshot...")
                         val bitmap = screenshotCapture?.capture()
                         if (bitmap != null) {
                             screenshots.add(bitmap to pageIndex)
                             newOnThisPage++
                             Timber.d("Vision screenshot captured (#${screenshots.size}, page $pageIndex)")
                         } else {
-                            Timber.w("Vision screenshot capture failed for element $i")
+                            Timber.w("Vision screenshot capture FAILED for element $i")
                         }
                         automationEngine.pressBack()
-                        delay(800)
+                        delay(1500) // Wait for list + respect 1s screenshot interval
                     }
                 }
 
