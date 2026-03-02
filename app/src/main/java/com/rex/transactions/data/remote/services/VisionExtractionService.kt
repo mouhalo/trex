@@ -155,8 +155,20 @@ CHAMPS :
     }
 
     private fun bitmapToBase64(bitmap: Bitmap): String {
+        // Resize to max 540px wide (half screen) - sufficient for Vision to read text
+        val maxWidth = 540
+        val scaled = if (bitmap.width > maxWidth) {
+            val ratio = maxWidth.toFloat() / bitmap.width
+            val newHeight = (bitmap.height * ratio).toInt()
+            Bitmap.createScaledBitmap(bitmap, maxWidth, newHeight, true)
+        } else {
+            bitmap
+        }
         val stream = ByteArrayOutputStream()
-        bitmap.compress(Bitmap.CompressFormat.JPEG, 85, stream)
-        return Base64.encodeToString(stream.toByteArray(), Base64.NO_WRAP)
+        scaled.compress(Bitmap.CompressFormat.JPEG, 70, stream)
+        if (scaled !== bitmap) scaled.recycle()
+        val base64 = Base64.encodeToString(stream.toByteArray(), Base64.NO_WRAP)
+        Timber.d("Image encoded: ${base64.length / 1024}KB base64")
+        return base64
     }
 }
