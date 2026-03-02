@@ -13,3 +13,11 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Debug artifacts (screenshots, logcats, XML dumps) à la racine
+/*.png
+/*.txt
+/*.xml
+/gradle/caches/
+/hs_err_pid*.log
+/build_output.log
