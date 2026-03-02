@@ -73,40 +73,36 @@ class WaveExtractor @Inject constructor(
     override suspend fun extractTransactionsVision(
         onTransactionScanned: suspend () -> Unit,
         captureHistoryDao: CaptureHistoryDao?,
-        screenshotCapture: ScreenshotCapture?
-    ): List<Pair<Bitmap, Int>> {
-        val screenshots = mutableListOf<Pair<Bitmap, Int>>()
+        screenshotCapture: ScreenshotCapture?,
+        batchSize: Int,
+        onBatchReady: suspend (List<Pair<Bitmap, Int>>) -> Unit
+    ): Int {
+        var totalCaptured = 0
+        val currentBatch = mutableListOf<Pair<Bitmap, Int>>()
 
         try {
-            Timber.d("=== WaveExtractor Vision mode starting ===")
-            val appRunning = isAppRunning()
-            Timber.d("Wave app running: $appRunning")
-            if (!appRunning) {
-                Timber.d("Launching Wave app...")
+            Timber.d("=== WaveExtractor Vision mode starting (batchSize=$batchSize) ===")
+            if (!isAppRunning()) {
                 if (!launchApp()) {
                     Timber.e("Failed to launch Wave app for Vision extraction")
-                    return screenshots
+                    return 0
                 }
-                Timber.d("Wave app launched successfully")
             }
 
-            Timber.d("Navigating to transactions...")
             if (!navigateToTransactions()) {
                 Timber.e("Failed to navigate to transactions for Vision extraction")
-                return screenshots
+                return 0
             }
-            Timber.d("Navigation successful, waiting 2s for content to load...")
 
             delay(2000)
 
             var pageIndex = 0
             var allKnown = false
-            val maxPages = 10
 
-            while (!allKnown && pageIndex < maxPages) {
+            while (!allKnown && pageIndex < 10) {
                 val elements = findTransactionElements()
                 if (elements.isEmpty()) {
-                    Timber.d("No transaction elements found on page $pageIndex")
+                    Timber.d("No elements found on page $pageIndex")
                     break
                 }
 
@@ -118,7 +114,7 @@ class WaveExtractor @Inject constructor(
 
                     onTransactionScanned()
 
-                    // Phase 1: Quick dedup check from list row
+                    // Phase 1: Quick dedup from list row
                     if (captureHistoryDao != null) {
                         val rowData = extractTransactionData(freshElements[i])
                         if (rowData != null) {
@@ -127,35 +123,45 @@ class WaveExtractor @Inject constructor(
                             if (amount > 0 && datePrefix.isNotEmpty()) {
                                 val count = captureHistoryDao.countByAmountAndDate(amount, datePrefix)
                                 if (count > 0) {
-                                    Timber.d("Vision skip: already captured amount=$amount date=$datePrefix")
+                                    Timber.d("Skip dedup: $amount on $datePrefix")
                                     continue
                                 }
                             }
                         }
                     }
 
-                    // Phase 2a: Open modal and take screenshot
-                    Timber.d("Opening modal for element $i...")
+                    // Phase 2a: Open modal, screenshot
                     if (automationEngine.clickElement(freshElements[i])) {
-                        delay(1200) // Wait for modal to fully open
-                        Timber.d("Modal opened, taking screenshot...")
+                        delay(1200)
                         val bitmap = screenshotCapture?.capture()
                         if (bitmap != null) {
-                            screenshots.add(bitmap to pageIndex)
+                            currentBatch.add(bitmap to pageIndex)
                             newOnThisPage++
-                            Timber.d("Vision screenshot captured (#${screenshots.size}, page $pageIndex)")
+                            totalCaptured++
+                            Timber.d("Screenshot #$totalCaptured (batch ${currentBatch.size}/$batchSize)")
+
+                            // Flush batch when full
+                            if (currentBatch.size >= batchSize) {
+                                Timber.d(">>> Batch full ($batchSize), sending to Vision API...")
+                                automationEngine.pressBack()
+                                delay(800)
+                                onBatchReady(currentBatch.toList())
+                                currentBatch.forEach { it.first.recycle() }
+                                currentBatch.clear()
+                                Timber.d(">>> Batch processed, resuming capture")
+                                continue
+                            }
                         } else {
-                            Timber.w("Vision screenshot capture FAILED for element $i")
+                            Timber.w("Screenshot FAILED for element $i")
                         }
                         automationEngine.pressBack()
-                        delay(1500) // Wait for list + respect 1s screenshot interval
+                        delay(1500)
                     }
                 }
 
-                Timber.d("Page $pageIndex: $newOnThisPage new transactions found")
+                Timber.d("Page $pageIndex: $newOnThisPage new")
 
                 if (newOnThisPage == 0) {
-                    Timber.d("All transactions on page $pageIndex already captured, stopping")
                     allKnown = true
                 } else {
                     automationEngine.scroll(ScrollDirection.DOWN)
@@ -164,12 +170,28 @@ class WaveExtractor @Inject constructor(
                 }
             }
 
-            Timber.d("Vision extraction complete: ${screenshots.size} screenshots from ${pageIndex + 1} pages")
+            // Flush remaining batch
+            if (currentBatch.isNotEmpty()) {
+                Timber.d(">>> Final batch (${currentBatch.size}), sending to Vision API...")
+                onBatchReady(currentBatch.toList())
+                currentBatch.forEach { it.first.recycle() }
+                currentBatch.clear()
+            }
+
+            Timber.d("=== Vision extraction complete: $totalCaptured screenshots ===")
         } catch (e: Exception) {
             Timber.e(e, "Error during Vision extraction")
+            // Flush whatever we have
+            if (currentBatch.isNotEmpty()) {
+                try {
+                    onBatchReady(currentBatch.toList())
+                } catch (_: Exception) {}
+                currentBatch.forEach { it.first.recycle() }
+                currentBatch.clear()
+            }
         }
 
-        return screenshots
+        return totalCaptured
     }
 
     private fun extractDatePrefix(dateStr: String): String {

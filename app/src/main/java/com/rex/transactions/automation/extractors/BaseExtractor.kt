@@ -22,14 +22,17 @@ interface BaseExtractor {
 
     /**
      * Extract transactions using Vision API (screenshot-based).
-     * Returns a list of (Bitmap screenshot, page index) pairs for Vision API processing.
-     * Default implementation returns empty list so existing extractors aren't broken.
+     * Captures modal screenshots and calls onBatchReady every [batchSize] screenshots.
+     * The caller processes each batch immediately before capture continues.
+     * Returns total number of screenshots captured.
      */
     suspend fun extractTransactionsVision(
         onTransactionScanned: suspend () -> Unit = {},
         captureHistoryDao: CaptureHistoryDao? = null,
-        screenshotCapture: ScreenshotCapture? = null
-    ): List<Pair<Bitmap, Int>> = emptyList()
+        screenshotCapture: ScreenshotCapture? = null,
+        batchSize: Int = 15,
+        onBatchReady: suspend (List<Pair<Bitmap, Int>>) -> Unit = {}
+    ): Int = 0
 
     /**
      * Check if the target app is running

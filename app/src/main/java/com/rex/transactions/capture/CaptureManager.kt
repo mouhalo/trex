@@ -251,80 +251,82 @@ class CaptureManager(
         try {
             val existingIds = captureHistoryDao.getRecent(500)
                 .map { it.transactionReference }
-                .toSet()
+                .toMutableSet()
 
-            // Phase 1 + 2a: Scan list + collect screenshots
-            val screenshots = extractor.extractTransactionsVision(
+            var totalFound = 0
+            var totalNew = 0
+            var totalSkipped = 0
+            var maxPage = 0
+            val allDates = mutableListOf<String>()
+
+            // Capture + process in batches of 15
+            val totalCaptured = extractor.extractTransactionsVision(
                 onTransactionScanned = { _linesReadCount.value++ },
                 captureHistoryDao = captureHistoryDao,
-                screenshotCapture = screenshotCapture
+                screenshotCapture = screenshotCapture,
+                batchSize = 15,
+                onBatchReady = { batch ->
+                    Timber.d("Processing batch of ${batch.size} screenshots...")
+
+                    // Phase 2b: Send to Vision API
+                    val bitmaps = batch.map { it.first }
+                    val visionResults = visionExtractionService.extractFromScreenshots(bitmaps, apiKey)
+
+                    Timber.d("Vision API returned ${visionResults.size} results")
+
+                    // Phase 2c: Conformity check
+                    val conformity = conformityChecker.check(visionResults, existingIds)
+                    totalFound += visionResults.size
+                    totalSkipped += conformity.rejected.size
+                    maxPage = maxOf(maxPage, batch.maxOfOrNull { it.second } ?: 0)
+
+                    Timber.d("Batch: ${conformity.conforme.size} conforme, ${conformity.rejected.size} rejected")
+
+                    // Phase 3: Save
+                    conformity.conforme.forEach { visionTx ->
+                        try {
+                            val extracted = conformityChecker.toExtractedData(visionTx)
+                            val entity = mapToTransaction(extracted, wallet.name)
+                            transactionRepository.addTransaction(entity.toDomain())
+
+                            captureHistoryDao.insert(CaptureHistoryEntity(
+                                transactionReference = visionTx.transactionId!!,
+                                amount = visionTx.amount,
+                                transactionDate = visionTx.date ?: "",
+                                direction = visionTx.type,
+                                recipient = visionTx.counterpart,
+                                captureSessionId = sessionId,
+                                capturedAt = org.threeten.bp.LocalDateTime.now().toString(),
+                                pageIndex = batch.getOrNull(visionTx.imageIndex - 1)?.second ?: 0
+                            ))
+
+                            existingIds.add(visionTx.transactionId!!)
+                            totalNew++
+                            _transactionCount.value++
+                            visionTx.date?.let { allDates.add(it) }
+                        } catch (e: Exception) {
+                            Timber.e(e, "Failed to save ${visionTx.transactionId}")
+                        }
+                    }
+
+                    Timber.d("Batch saved: $totalNew total new so far")
+                }
             )
 
-            if (screenshots.isEmpty()) {
-                Timber.d("No new transactions found for ${wallet.name}")
-                captureSessionDao.update(session.copy(
-                    endedAt = org.threeten.bp.LocalDateTime.now().toString(),
-                    status = "COMPLETED",
-                    transactionsSkipped = _linesReadCount.value
-                ))
-                return
-            }
-
-            Timber.d("Captured ${screenshots.size} screenshots, sending to Vision API")
-
-            // Phase 2b: Send to Vision API
-            val bitmaps = screenshots.map { it.first }
-            val visionResults = visionExtractionService.extractFromScreenshots(bitmaps, apiKey)
-
-            // Free bitmaps
-            bitmaps.forEach { it.recycle() }
-
-            // Phase 2c: Conformity check
-            val conformity = conformityChecker.check(visionResults, existingIds)
-
-            Timber.d("Vision results: ${conformity.conforme.size} conforme, ${conformity.rejected.size} rejected")
-
-            // Phase 3: Save conforme transactions
-            var newCount = 0
-            conformity.conforme.forEach { visionTx ->
-                try {
-                    val extracted = conformityChecker.toExtractedData(visionTx)
-                    val entity = mapToTransaction(extracted, wallet.name)
-                    transactionRepository.addTransaction(entity.toDomain())
-
-                    // Historize in capture_history
-                    captureHistoryDao.insert(CaptureHistoryEntity(
-                        transactionReference = visionTx.transactionId!!,
-                        amount = visionTx.amount,
-                        transactionDate = visionTx.date ?: "",
-                        direction = visionTx.type,
-                        recipient = visionTx.counterpart,
-                        captureSessionId = sessionId,
-                        capturedAt = org.threeten.bp.LocalDateTime.now().toString(),
-                        pageIndex = screenshots.getOrNull(visionTx.imageIndex - 1)?.second ?: 0
-                    ))
-
-                    newCount++
-                    _transactionCount.value++
-                } catch (e: Exception) {
-                    Timber.e(e, "Failed to save Vision transaction ${visionTx.transactionId}")
-                }
-            }
-
             // Update session
-            val dates = conformity.conforme.mapNotNull { it.date }.sorted()
+            val sortedDates = allDates.sorted()
             captureSessionDao.update(session.copy(
                 endedAt = org.threeten.bp.LocalDateTime.now().toString(),
-                firstTransactionDate = dates.firstOrNull(),
-                lastTransactionDate = dates.lastOrNull(),
-                transactionsFound = visionResults.size,
-                transactionsNew = newCount,
-                transactionsSkipped = conformity.rejected.size,
-                pagesScrolled = (screenshots.maxOfOrNull { it.second } ?: 0) + 1,
+                firstTransactionDate = sortedDates.firstOrNull(),
+                lastTransactionDate = sortedDates.lastOrNull(),
+                transactionsFound = totalFound,
+                transactionsNew = totalNew,
+                transactionsSkipped = totalSkipped,
+                pagesScrolled = maxPage + 1,
                 status = "COMPLETED"
             ))
 
-            Timber.d("Vision capture complete: $newCount new transactions saved")
+            Timber.d("=== Vision capture complete: $totalNew new / $totalFound found / $totalCaptured captured ===")
         } catch (e: Exception) {
             Timber.e(e, "Vision capture failed for ${wallet.name}")
             captureSessionDao.update(session.copy(
