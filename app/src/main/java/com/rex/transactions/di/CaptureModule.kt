@@ -2,8 +2,13 @@ package com.rex.transactions.di
 
 import com.rex.transactions.automation.engine.AutomationEngine
 import com.rex.transactions.automation.extractors.BaseExtractor
+import com.rex.transactions.automation.validation.TransactionConformityChecker
 import com.rex.transactions.capture.CaptureManager
+import com.rex.transactions.capture.ScreenshotCapture
 import com.rex.transactions.capture.TransactionIdGenerator
+import com.rex.transactions.data.local.database.dao.CaptureHistoryDao
+import com.rex.transactions.data.local.database.dao.CaptureSessionDao
+import com.rex.transactions.data.remote.services.VisionExtractionService
 import com.rex.transactions.domain.repository.SettingsRepository
 import com.rex.transactions.domain.repository.TransactionRepository
 import dagger.Module
@@ -32,14 +37,28 @@ object CaptureModule {
         transactionRepository: TransactionRepository,
         settingsRepository: SettingsRepository,
         extractors: Map<String, @JvmSuppressWildcards BaseExtractor>,
-        idGenerator: TransactionIdGenerator
+        idGenerator: TransactionIdGenerator,
+        visionExtractionService: VisionExtractionService,
+        conformityChecker: TransactionConformityChecker,
+        captureHistoryDao: CaptureHistoryDao,
+        captureSessionDao: CaptureSessionDao,
+        screenshotCapture: ScreenshotCapture
     ): CaptureManager {
         return CaptureManager(
             automationEngine,
             transactionRepository,
             settingsRepository,
             extractors,
-            idGenerator
+            idGenerator,
+            visionExtractionService,
+            conformityChecker,
+            captureHistoryDao,
+            captureSessionDao,
+            screenshotCapture
         )
     }
+
+    @Provides
+    @Singleton
+    fun provideScreenshotCapture(): ScreenshotCapture = ScreenshotCapture()
 }

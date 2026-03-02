@@ -5,6 +5,7 @@ import com.rex.transactions.automation.engine.AutomationEngine
 import com.rex.transactions.automation.engine.UiAutomatorConfig
 import com.rex.transactions.automation.extractors.BaseExtractor
 import com.rex.transactions.automation.extractors.WaveExtractor
+import com.rex.transactions.automation.validation.TransactionConformityChecker
 import com.rex.transactions.automation.validation.TransactionValidator
 import dagger.Module
 import dagger.Provides
@@ -58,6 +59,11 @@ object AutomationModule {
         return WaveExtractor(automationEngine, validator)
     }
     
+    @Provides
+    @Singleton
+    fun provideTransactionConformityChecker(): TransactionConformityChecker =
+        TransactionConformityChecker()
+
     @Provides
     @Singleton
     fun provideExtractorsMap(

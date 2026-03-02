@@ -3,11 +3,17 @@ package com.rex.transactions.capture
 import com.rex.transactions.automation.engine.AutomationEngine
 import com.rex.transactions.automation.extractors.BaseExtractor
 import com.rex.transactions.automation.models.CaptureState
+import com.rex.transactions.automation.validation.TransactionConformityChecker
 import kotlinx.coroutines.flow.firstOrNull
 import com.rex.transactions.automation.models.ExtractedData
 import com.rex.transactions.automation.utils.RetryUtils
+import com.rex.transactions.data.local.database.dao.CaptureHistoryDao
+import com.rex.transactions.data.local.database.dao.CaptureSessionDao
+import com.rex.transactions.data.local.database.entities.CaptureHistoryEntity
+import com.rex.transactions.data.local.database.entities.CaptureSessionEntity
 import com.rex.transactions.data.local.database.entities.TransactionEntity
 import com.rex.transactions.data.local.database.entities.toDomain
+import com.rex.transactions.data.remote.services.VisionExtractionService
 import com.rex.transactions.domain.entities.Settings
 import com.rex.transactions.domain.entities.TransactionDirection
 import com.rex.transactions.domain.entities.TransactionSource
@@ -30,7 +36,12 @@ class CaptureManager(
     private val transactionRepository: TransactionRepository,
     private val settingsRepository: SettingsRepository,
     private val extractors: Map<String, @JvmSuppressWildcards BaseExtractor>,
-    private val idGenerator: TransactionIdGenerator
+    private val idGenerator: TransactionIdGenerator,
+    private val visionExtractionService: VisionExtractionService,
+    private val conformityChecker: TransactionConformityChecker,
+    private val captureHistoryDao: CaptureHistoryDao,
+    private val captureSessionDao: CaptureSessionDao,
+    private val screenshotCapture: ScreenshotCapture
 ) {
     
     private val _captureState = MutableStateFlow(CaptureState.IDLE)
@@ -115,9 +126,9 @@ class CaptureManager(
             
             for (wallet in wallets) {
                 if (!isActive || _captureState.value == CaptureState.STOPPING) break
-                
+
                 try {
-                    captureFromWallet(wallet)
+                    captureFromWalletVision(wallet)
                 } catch (e: Exception) {
                     Timber.e(e, "Error capturing from ${wallet.name}")
                 }
@@ -213,6 +224,117 @@ class CaptureManager(
         }
     }
     
+    /**
+     * Capture transactions from a wallet using Vision API (screenshot + GPT-4o)
+     */
+    private suspend fun captureFromWalletVision(wallet: WalletConfig) {
+        val extractor = extractors[wallet.name]
+        if (extractor == null) {
+            Timber.w("No extractor found for wallet: ${wallet.name}")
+            return
+        }
+
+        val settings = settingsRepository.getSettings().firstOrNull()
+        val apiKey = settings?.openaiApiKey
+        if (apiKey.isNullOrBlank()) {
+            Timber.e("OpenAI API key not configured, cannot use Vision extraction")
+            return
+        }
+
+        val sessionId = UUID.randomUUID().toString()
+        val now = org.threeten.bp.LocalDateTime.now().toString()
+        val session = CaptureSessionEntity(
+            id = sessionId,
+            startedAt = now
+        )
+        captureSessionDao.insert(session)
+
+        try {
+            val existingIds = captureHistoryDao.getRecent(500)
+                .map { it.transactionReference }
+                .toSet()
+
+            // Phase 1 + 2a: Scan list + collect screenshots
+            val screenshots = extractor.extractTransactionsVision(
+                onTransactionScanned = { _linesReadCount.value++ },
+                captureHistoryDao = captureHistoryDao,
+                screenshotCapture = screenshotCapture
+            )
+
+            if (screenshots.isEmpty()) {
+                Timber.d("No new transactions found for ${wallet.name}")
+                captureSessionDao.update(session.copy(
+                    endedAt = org.threeten.bp.LocalDateTime.now().toString(),
+                    status = "COMPLETED",
+                    transactionsSkipped = _linesReadCount.value
+                ))
+                return
+            }
+
+            Timber.d("Captured ${screenshots.size} screenshots, sending to Vision API")
+
+            // Phase 2b: Send to Vision API
+            val bitmaps = screenshots.map { it.first }
+            val visionResults = visionExtractionService.extractFromScreenshots(bitmaps, apiKey)
+
+            // Free bitmaps
+            bitmaps.forEach { it.recycle() }
+
+            // Phase 2c: Conformity check
+            val conformity = conformityChecker.check(visionResults, existingIds)
+
+            Timber.d("Vision results: ${conformity.conforme.size} conforme, ${conformity.rejected.size} rejected")
+
+            // Phase 3: Save conforme transactions
+            var newCount = 0
+            conformity.conforme.forEach { visionTx ->
+                try {
+                    val extracted = conformityChecker.toExtractedData(visionTx)
+                    val entity = mapToTransaction(extracted, wallet.name)
+                    transactionRepository.addTransaction(entity.toDomain())
+
+                    // Historize in capture_history
+                    captureHistoryDao.insert(CaptureHistoryEntity(
+                        transactionReference = visionTx.transactionId!!,
+                        amount = visionTx.amount,
+                        transactionDate = visionTx.date ?: "",
+                        direction = visionTx.type,
+                        recipient = visionTx.counterpart,
+                        captureSessionId = sessionId,
+                        capturedAt = org.threeten.bp.LocalDateTime.now().toString(),
+                        pageIndex = screenshots.getOrNull(visionTx.imageIndex - 1)?.second ?: 0
+                    ))
+
+                    newCount++
+                    _transactionCount.value++
+                } catch (e: Exception) {
+                    Timber.e(e, "Failed to save Vision transaction ${visionTx.transactionId}")
+                }
+            }
+
+            // Update session
+            val dates = conformity.conforme.mapNotNull { it.date }.sorted()
+            captureSessionDao.update(session.copy(
+                endedAt = org.threeten.bp.LocalDateTime.now().toString(),
+                firstTransactionDate = dates.firstOrNull(),
+                lastTransactionDate = dates.lastOrNull(),
+                transactionsFound = visionResults.size,
+                transactionsNew = newCount,
+                transactionsSkipped = conformity.rejected.size,
+                pagesScrolled = (screenshots.maxOfOrNull { it.second } ?: 0) + 1,
+                status = "COMPLETED"
+            ))
+
+            Timber.d("Vision capture complete: $newCount new transactions saved")
+        } catch (e: Exception) {
+            Timber.e(e, "Vision capture failed for ${wallet.name}")
+            captureSessionDao.update(session.copy(
+                endedAt = org.threeten.bp.LocalDateTime.now().toString(),
+                status = "ERROR"
+            ))
+        }
+    }
+
     /**
      * Map extracted data to transaction entity
      */

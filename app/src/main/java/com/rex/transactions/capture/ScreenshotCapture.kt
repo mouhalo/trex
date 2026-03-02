@@ -38,7 +38,7 @@ class ScreenshotCapture @Inject constructor() {
                     service.takeScreenshot(
                         0,
                         executor,
-                        object : AccessibilityService.TakeScreenshotCallback() {
+                        object : AccessibilityService.TakeScreenshotCallback {
                             override fun onSuccess(result: ScreenshotResult) {
                                 val bitmap = Bitmap.wrapHardwareBuffer(
                                     result.hardwareBuffer,

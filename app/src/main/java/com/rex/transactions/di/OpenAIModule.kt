@@ -2,6 +2,7 @@ package com.rex.transactions.di
 
 import com.google.gson.Gson
 import com.rex.transactions.data.remote.api.OpenAIApi
+import com.rex.transactions.data.remote.services.VisionExtractionService
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -53,4 +54,11 @@ object OpenAIModule {
     fun provideOpenAIApi(@Named("openai_retrofit") retrofit: Retrofit): OpenAIApi {
         return retrofit.create(OpenAIApi::class.java)
     }
+
+    @Provides
+    @Singleton
+    fun provideVisionExtractionService(
+        openAIApi: OpenAIApi,
+        gson: Gson
+    ): VisionExtractionService = VisionExtractionService(openAIApi, gson)
 }

@@ -1,12 +1,15 @@
 package com.rex.transactions.automation.extractors
 
+import android.graphics.Bitmap
 import com.rex.transactions.automation.models.ExtractedData
+import com.rex.transactions.capture.ScreenshotCapture
+import com.rex.transactions.data.local.database.dao.CaptureHistoryDao
 
 /**
  * Base interface for all transaction extractors
  */
 interface BaseExtractor {
-    
+
     /**
      * Extract transactions from the current app
      * @param onTransactionScanned Callback invoked when a transaction line is read
@@ -16,30 +19,41 @@ interface BaseExtractor {
         onTransactionScanned: suspend () -> Unit = {},
         isTransactionAlreadySaved: (Double, String, String, String) -> Boolean = { _, _, _, _ -> false }
     ): List<ExtractedData>
-    
+
+    /**
+     * Extract transactions using Vision API (screenshot-based).
+     * Returns a list of (Bitmap screenshot, page index) pairs for Vision API processing.
+     * Default implementation returns empty list so existing extractors aren't broken.
+     */
+    suspend fun extractTransactionsVision(
+        onTransactionScanned: suspend () -> Unit = {},
+        captureHistoryDao: CaptureHistoryDao? = null,
+        screenshotCapture: ScreenshotCapture? = null
+    ): List<Pair<Bitmap, Int>> = emptyList()
+
     /**
      * Check if the target app is running
      * @return true if app is in foreground
      */
     suspend fun isAppRunning(): Boolean
-    
+
     /**
      * Launch the target app
      * @return true if launch successful
      */
     suspend fun launchApp(): Boolean
-    
+
     /**
      * Navigate to transaction history
      * @return true if navigation successful
      */
     suspend fun navigateToTransactions(): Boolean
-    
+
     /**
      * Get the package name of the target app
      */
     fun getPackageName(): String
-    
+
     /**
      * Clean up resources
      */

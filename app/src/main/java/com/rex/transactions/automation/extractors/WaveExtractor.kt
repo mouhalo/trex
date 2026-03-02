@@ -1,5 +1,6 @@
 package com.rex.transactions.automation.extractors
 
+import android.graphics.Bitmap
 import android.view.accessibility.AccessibilityNodeInfo
 import com.rex.transactions.automation.engine.AutomationEngine
 import com.rex.transactions.automation.engine.ScrollDirection
@@ -9,6 +10,8 @@ import com.rex.transactions.automation.models.TransactionType
 import com.rex.transactions.automation.selectors.WaveSelectors
 import com.rex.transactions.automation.selectors.WaveSelectorUtils
 import com.rex.transactions.automation.validation.TransactionValidator
+import com.rex.transactions.capture.ScreenshotCapture
+import com.rex.transactions.data.local.database.dao.CaptureHistoryDao
 import kotlinx.coroutines.delay
 import timber.log.Timber
 import javax.inject.Inject
@@ -66,7 +69,120 @@ class WaveExtractor @Inject constructor(
         
         return transactions
     }
-    
+
+    override suspend fun extractTransactionsVision(
+        onTransactionScanned: suspend () -> Unit,
+        captureHistoryDao: CaptureHistoryDao?,
+        screenshotCapture: ScreenshotCapture?
+    ): List<Pair<Bitmap, Int>> {
+        val screenshots = mutableListOf<Pair<Bitmap, Int>>()
+
+        try {
+            if (!isAppRunning()) {
+                if (!launchApp()) {
+                    Timber.e("Failed to launch Wave app for Vision extraction")
+                    return screenshots
+                }
+            }
+
+            if (!navigateToTransactions()) {
+                Timber.e("Failed to navigate to transactions for Vision extraction")
+                return screenshots
+            }
+
+            delay(2000)
+
+            var pageIndex = 0
+            var allKnown = false
+            val maxPages = 10
+
+            while (!allKnown && pageIndex < maxPages) {
+                val elements = findTransactionElements()
+                if (elements.isEmpty()) {
+                    Timber.d("No transaction elements found on page $pageIndex")
+                    break
+                }
+
+                var newOnThisPage = 0
+
+                for (i in elements.indices) {
+                    val freshElements = findTransactionElements()
+                    if (i >= freshElements.size) break
+
+                    onTransactionScanned()
+
+                    // Phase 1: Quick dedup check from list row
+                    if (captureHistoryDao != null) {
+                        val rowData = extractTransactionData(freshElements[i])
+                        if (rowData != null) {
+                            val amount = rowData.amount.replace(Regex("[^\\d.]"), "").toDoubleOrNull() ?: 0.0
+                            val datePrefix = extractDatePrefix(rowData.date)
+                            if (amount > 0 && datePrefix.isNotEmpty()) {
+                                val count = captureHistoryDao.countByAmountAndDate(amount, datePrefix)
+                                if (count > 0) {
+                                    Timber.d("Vision skip: already captured amount=$amount date=$datePrefix")
+                                    continue
+                                }
+                            }
+                        }
+                    }
+
+                    // Phase 2a: Open modal and take screenshot
+                    if (automationEngine.clickElement(freshElements[i])) {
+                        delay(800)
+                        val bitmap = screenshotCapture?.capture()
+                        if (bitmap != null) {
+                            screenshots.add(bitmap to pageIndex)
+                            newOnThisPage++
+                            Timber.d("Vision screenshot captured (#${screenshots.size}, page $pageIndex)")
+                        } else {
+                            Timber.w("Vision screenshot capture failed for element $i")
+                        }
+                        automationEngine.pressBack()
+                        delay(800)
+                    }
+                }
+
+                Timber.d("Page $pageIndex: $newOnThisPage new transactions found")
+
+                if (newOnThisPage == 0) {
+                    Timber.d("All transactions on page $pageIndex already captured, stopping")
+                    allKnown = true
+                } else {
+                    automationEngine.scroll(ScrollDirection.DOWN)
+                    delay(1500)
+                    pageIndex++
+                }
+            }
+
+            Timber.d("Vision extraction complete: ${screenshots.size} screenshots from ${pageIndex + 1} pages")
+        } catch (e: Exception) {
+            Timber.e(e, "Error during Vision extraction")
+        }
+
+        return screenshots
+    }
+
+    private fun extractDatePrefix(dateStr: String): String {
+        val monthMap = mapOf(
+            "janv" to "01", "fevr" to "02", "fev" to "02", "mars" to "03",
+            "avr" to "04", "mai" to "05", "juin" to "06", "juil" to "07",
+            "aout" to "08", "sept" to "09", "oct" to "10", "nov" to "11", "dec" to "12"
+        )
+        val dayMonth = Regex("""(\d{1,2})\s+(janv|fevr|fev|mars|avr|mai|juin|juil|aout|sept|oct|nov|dec)""", RegexOption.IGNORE_CASE)
+        val match = dayMonth.find(dateStr)
+        if (match != null) {
+            val day = match.groupValues[1].padStart(2, '0')
+            val monthKey = match.groupValues[2].lowercase()
+            val month = monthMap.entries.find { monthKey.startsWith(it.key) }?.value ?: return ""
+            return "2026-$month-$day"
+        }
+        // Try ISO format
+        val isoMatch = Regex("""(\d{4}-\d{2}-\d{2})""").find(dateStr)
+        if (isoMatch != null) return isoMatch.groupValues[1]
+        return ""
+    }
+
     override suspend fun isAppRunning(): Boolean {
         return automationEngine.isAppRunning(WaveSelectors.PACKAGE_NAME)
     }
