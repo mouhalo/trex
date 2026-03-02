@@ -3,6 +3,8 @@ package com.rex.transactions.di
 import android.content.Context
 import androidx.room.Room
 import com.rex.transactions.data.local.database.RexDatabase
+import com.rex.transactions.data.local.database.dao.CaptureHistoryDao
+import com.rex.transactions.data.local.database.dao.CaptureSessionDao
 import com.rex.transactions.data.local.database.dao.SettingsDao
 import com.rex.transactions.data.local.database.dao.TransactionDao
 import dagger.Module
@@ -33,5 +35,15 @@ object DatabaseModule {
     @Provides
     fun provideSettingsDao(database: RexDatabase): SettingsDao {
         return database.settingsDao()
+    }
+
+    @Provides
+    fun provideCaptureHistoryDao(database: RexDatabase): CaptureHistoryDao {
+        return database.captureHistoryDao()
+    }
+
+    @Provides
+    fun provideCaptureSessionDao(database: RexDatabase): CaptureSessionDao {
+        return database.captureSessionDao()
     }
 }
