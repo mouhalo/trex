@@ -63,7 +63,7 @@ dependencies {
     implementation("androidx.fragment:fragment-ktx:1.6.2")
     
     // Material Design 3
-    implementation("com.google.android.material:material:1.11.0")
+    implementation("com.google.android.material:material:1.12.0")
     implementation("androidx.constraintlayout:constraintlayout:2.1.4")
     
     // Architecture Components
@@ -112,6 +112,15 @@ dependencies {
     
     // SwipeRefreshLayout
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
+    
+    // Timber pour les logs
+    implementation("com.jakewharton.timber:timber:5.0.1")
+    
+    // Window Manager pour l'overlay
+    implementation("androidx.window:window:1.2.0")
+    
+    // WorkManager pour les tâches en arrière-plan
+    implementation("androidx.work:work-runtime-ktx:2.9.0")
     
     // Testing
     testImplementation("junit:junit:4.13.2")

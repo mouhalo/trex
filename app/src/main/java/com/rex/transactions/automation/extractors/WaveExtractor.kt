@@ -1,0 +1,423 @@
+package com.rex.transactions.automation.extractors
+
+import android.view.accessibility.AccessibilityNodeInfo
+import com.rex.transactions.automation.engine.AutomationEngine
+import com.rex.transactions.automation.engine.ScrollDirection
+import com.rex.transactions.automation.engine.SelectorStrategy
+import com.rex.transactions.automation.models.ExtractedData
+import com.rex.transactions.automation.models.TransactionType
+import com.rex.transactions.automation.selectors.WaveSelectors
+import com.rex.transactions.automation.selectors.WaveSelectorUtils
+import com.rex.transactions.automation.validation.TransactionValidator
+import kotlinx.coroutines.delay
+import timber.log.Timber
+import javax.inject.Inject
+
+/**
+ * Transaction extractor for Wave app using AccessibilityService
+ */
+class WaveExtractor @Inject constructor(
+    private val automationEngine: AutomationEngine,
+    private val validator: TransactionValidator
+) : BaseExtractor {
+    
+    private val processedTransactions = mutableSetOf<String>()
+    
+    override suspend fun extractTransactions(
+        onTransactionScanned: suspend () -> Unit,
+        isTransactionAlreadySaved: (Double, String, String, String) -> Boolean
+    ): List<ExtractedData> {
+        val transactions = mutableListOf<ExtractedData>()
+        
+        try {
+            // Ensure we're in the app
+            if (!isAppRunning()) {
+                if (!launchApp()) {
+                    Timber.e("Failed to launch Wave app")
+                    return transactions
+                }
+            }
+            
+            // Navigate to transactions
+            if (!navigateToTransactions()) {
+                Timber.e("Failed to navigate to transactions")
+                return transactions
+            }
+            
+            // Wait for content to load
+            delay(2000)
+            // Extract visible transactions ONLY ONCE per call and DO NOT SCROLL.
+            // Scrolling is now left entirely to the USER.
+            val pageTransactions = extractVisibleTransactions(onTransactionScanned, isTransactionAlreadySaved)
+            
+            // Add new transactions
+            pageTransactions.forEach { transaction ->
+                val transactionKey = generateTransactionKey(transaction)
+                if (transactions.none { generateTransactionKey(it) == transactionKey }) {
+                    transactions.add(transaction)
+                }
+            }
+            
+            Timber.d("Extracted ${transactions.size} transactions on current screen")
+            
+        } catch (e: Exception) {
+            Timber.e(e, "Error extracting transactions")
+        }
+        
+        return transactions
+    }
+    
+    override suspend fun isAppRunning(): Boolean {
+        return automationEngine.isAppRunning(WaveSelectors.PACKAGE_NAME)
+    }
+    
+    override suspend fun launchApp(): Boolean {
+        return automationEngine.launchApp(WaveSelectors.PACKAGE_NAME)
+    }
+    
+    override suspend fun navigateToTransactions(): Boolean {
+        try {
+            Timber.d("Navigating to transactions in Wave")
+            // Wait for app to be ready
+            delay(3000)
+            
+            // Try to find the search button/text ("Recherche", "Rechercher", "Historique")
+            var searchElement = automationEngine.findElement(SelectorStrategy.TEXT_CONTAINS, "Recherch")
+                ?: automationEngine.findElement(SelectorStrategy.TEXT_CONTAINS, "Historique")
+            
+            if (searchElement == null) {
+                // Check if we are already seeing the transaction list
+                if (findTransactionElements().isNotEmpty()) {
+                    Timber.d("Transactions are already visible. Assuming we are on the transaction list page.")
+                    return true
+                }
+                
+                // Scroll down to reveal history/search if not on screen
+                automationEngine.scroll(ScrollDirection.DOWN)
+                delay(1500)
+                
+                searchElement = automationEngine.findElement(SelectorStrategy.TEXT_CONTAINS, "Recherch")
+                    ?: automationEngine.findElement(SelectorStrategy.TEXT_CONTAINS, "Historique")
+            }
+            
+            if (searchElement != null) {
+                Timber.d("Found search/history element, clicking it")
+                automationEngine.clickElement(searchElement)
+                // Wait for the full transactions page to load
+                delay(2000)
+                return true
+            }
+            
+            // Fallback to older Wave layouts (bottom nav)
+            val historyTab = automationEngine.findElement(
+                SelectorStrategy.RESOURCE_ID,
+                WaveSelectors.BOTTOM_NAV_HISTORY
+            )
+            if (historyTab != null) {
+                Timber.d("Found bottom nav history, clicking it")
+                automationEngine.clickElement(historyTab)
+                delay(2000)
+                return true
+            }
+            
+            Timber.w("Could not find specific navigation elements. Assuming transactions are visible on current screen.")
+            // We return true because transactions might already be visible on the main screen
+            return true
+            
+        } catch (e: Exception) {
+            Timber.e(e, "Failed to navigate to transactions")
+            return false
+        }
+    }
+    
+    override fun getPackageName(): String = WaveSelectors.PACKAGE_NAME
+    
+    override fun cleanup() {
+        processedTransactions.clear()
+    }
+    
+    private fun findTransactionElements(): List<AccessibilityNodeInfo> {
+        var transactionElements = automationEngine.findElements(
+            SelectorStrategy.RESOURCE_ID,
+            WaveSelectors.TRANSACTION_ITEM
+        )
+        
+        if (transactionElements.isEmpty()) {
+            val moneyElements = mutableListOf<AccessibilityNodeInfo>()
+            val rootNode = automationEngine.getRootNode()
+            if (rootNode != null) {
+                findMoneyNodes(rootNode, moneyElements)
+            }
+            
+            val parentNodes = moneyElements.mapNotNull { it.parent }
+                .filter { it.childCount > 1 }
+                .distinct()
+            transactionElements = parentNodes
+        }
+        return transactionElements
+    }
+
+    private fun findMoneyNodes(node: AccessibilityNodeInfo, result: MutableList<AccessibilityNodeInfo>) {
+        val text = node.text?.toString()
+        if (text != null) {
+            // Wave transaction amounts look like: "13.000F", "-10.000F", "+5.000F", "1500 FCFA"
+            val isMoney = text.matches(Regex(".*[+\\-]?[\\d]+(?:[.,\\s][\\d]+)*\\s*(F|FCFA|CFA).*"))
+            if (isMoney) {
+                result.add(node)
+            }
+        }
+        
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i)
+            if (child != null) {
+                findMoneyNodes(child, result)
+            }
+        }
+    }
+
+    /**
+     * Extract visible transactions on current screen by explicitly opening their details modal
+     */
+    private suspend fun extractVisibleTransactions(
+        onTransactionScanned: suspend () -> Unit,
+        isTransactionAlreadySaved: (Double, String, String, String) -> Boolean
+    ): List<ExtractedData> {
+        val transactions = mutableListOf<ExtractedData>()
+        
+        try {
+            val count = findTransactionElements().size
+            for (i in 0 until count) {
+                // Re-query the elements on each iteration to get fresh nodes (UI invalidates after back navigation)
+                val elements = findTransactionElements()
+                if (i >= elements.size) break
+                
+                val rowElement = elements[i]
+                
+                // We are about to process a new transaction line
+                onTransactionScanned()
+                
+                // Do a preliminary check to skip already processed transactions without opening modal
+                val rowData = extractTransactionData(rowElement)
+                if (rowData != null) {
+                    val key = generateTransactionKey(rowData)
+                    if (processedTransactions.contains(key)) {
+                        continue
+                    }
+                    val parsedAmount = rowData.amount.replace(Regex("[^\\d]"), "").toDoubleOrNull() ?: 0.0
+                    if (isTransactionAlreadySaved(parsedAmount, rowData.type.name, rowData.recipient ?: "", rowData.date)) {
+                        Timber.d("Skipping already saved transaction from DB check: $key")
+                        processedTransactions.add(key)
+                        continue
+                    }
+                    // Register the row key IMMEDIATELY so we skip this exact row next time
+                    processedTransactions.add(key)
+                }
+                
+                Timber.d("Opening transaction modal for element $i")
+                if (automationEngine.clickElement(rowElement)) {                    delay(800) // Wait for modal to open completely
+                    
+                    val rootNode = automationEngine.getRootNode()
+                    if (rootNode != null) {
+                        try {
+                            val modalData = extractTransactionData(rootNode)
+                            if (modalData != null) {
+                                // Ignore internal transactions (coffre) or missing transaction IDs
+                                val isInternal = modalData.rawData.contains("Transfert vers coffre", ignoreCase = true) ||
+                                                 modalData.rawData.contains("Transfert depuis coffre", ignoreCase = true) ||
+                                                 !modalData.rawData.contains("ID de transaction", ignoreCase = true)
+                                
+                                if (isInternal) {
+                                    Timber.d("Ignoring internal/untracked transaction")
+                                    val transactionKey = generateTransactionKey(modalData)
+                                    processedTransactions.add(transactionKey)
+                                } else {
+                                    val validationResult = validator.validate(modalData)
+                                    if (validationResult.isValid) {
+                                        val dataToAdd = validationResult.cleanedData ?: modalData
+                                        val transactionKey = generateTransactionKey(dataToAdd)
+                                        
+                                        if (!processedTransactions.contains(transactionKey)) {
+                                            transactions.add(dataToAdd)
+                                            // Extractor loop also re-adds this, but local add helps row-skipping within the same screen
+                                            processedTransactions.add(transactionKey)
+                                            Timber.d("Successfully extracted transaction from modal: $transactionKey")
+                                        }
+                                    } else {
+                                        Timber.w("Modal transaction validation failed: ${validationResult.errors.joinToString()}")
+                                    }
+                                }
+                            }
+                        } finally {
+                            rootNode.recycle()
+                        }
+                    }
+                    
+                    // Close the modal
+                    automationEngine.pressBack()
+                    delay(800) // Wait for list to reload
+                }
+            }
+        } catch (e: Exception) {
+            Timber.e(e, "Error extracting visible transactions via modal clicking")
+        }
+        
+        return transactions
+    }
+    
+    /**
+     * Extract data from a single transaction element
+     */
+    private fun extractTransactionData(element: AccessibilityNodeInfo): ExtractedData? {
+        return try {
+            // Extract text from element and its children
+            val elementTexts = extractAllTexts(element)
+            
+            // Parse the texts to extract transaction data
+            val amountText = findAmountText(elementTexts)
+            val recipientText = findRecipientText(elementTexts)
+            val dateText = findDateText(elementTexts)
+            val referenceText = findReferenceText(elementTexts)
+            
+            // Determine transaction type
+            val transactionType = determineTransactionType(elementTexts)
+            
+            // Extract amount
+            val amount = WaveSelectorUtils.extractAmount(amountText)
+            
+            // Build raw text
+            val rawText = elementTexts.joinToString(", ")
+            
+            ExtractedData(
+                amount = amount,
+                recipient = recipientText,
+                date = dateText,
+                reference = referenceText,
+                type = transactionType,
+                rawData = rawText
+            )
+            
+        } catch (e: Exception) {
+            Timber.e(e, "Failed to extract transaction data")
+            null
+        }
+    }
+    
+    /**
+     * Extract all text from a node and its children
+     */
+    private fun extractAllTexts(node: AccessibilityNodeInfo): List<String> {
+        val texts = mutableListOf<String>()
+        
+        // Add node's own text
+        node.text?.let { texts.add(it.toString()) }
+        
+        // Add children's texts
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i)
+            if (child != null) {
+                texts.addAll(extractAllTexts(child))
+                child.recycle()
+            }
+        }
+        
+        return texts
+    }
+    
+    /**
+     * Find amount text from extracted texts
+     */
+    private fun findAmountText(texts: List<String>): String {
+        // Try to find amount using validator's improved logic
+        for (text in texts) {
+            val extractedAmount = validator.extractAmount(text)
+            if (extractedAmount != null) {
+                return extractedAmount
+            }
+        }
+        
+        // Fallback to old logic
+        return texts.find { text ->
+            text.contains(WaveSelectors.AMOUNT_PATTERN) ||
+            text.matches(Regex(".*\\d+.*"))
+        } ?: ""
+    }
+    
+    /**
+     * Find recipient text
+     */
+    private fun findRecipientText(texts: List<String>): String {
+        // Logic to identify recipient - could be improved with patterns
+        return texts.find { text ->
+            val isAmount = text.matches(Regex(".*[+\\-]?[\\d]+(?:[.,\\s][\\d]+)*\\s*(F|FCFA|CFA).*")) || text.contains(WaveSelectors.AMOUNT_PATTERN)
+            !isAmount &&
+            text.length > 3 &&
+            !text.matches(Regex(".*\\d{2}/\\d{2}/\\d{4}.*")) &&
+            validator.extractDate(text) == null
+        } ?: "Unknown"
+    }
+    
+    /**
+     * Find date text
+     */
+    private fun findDateText(texts: List<String>): String {
+        // Try to find date using validator's improved logic
+        for (text in texts) {
+            val extractedDate = validator.extractDate(text)
+            if (extractedDate != null) {
+                return extractedDate
+            }
+        }
+        
+        // Fallback to old logic
+        return texts.find { text ->
+            text.matches(Regex("\\d{2}/\\d{2}/\\d{4}")) ||
+            text.matches(Regex("\\d{2}-\\d{2}-\\d{4}")) ||
+            text.contains(":")
+        } ?: ""
+    }
+    
+    /**
+     * Find reference text
+     */
+    private fun findReferenceText(texts: List<String>): String {
+        return texts.find { text ->
+            text.matches(Regex("[A-Z0-9]{6,}"))
+        } ?: ""
+    }
+    
+    /**
+     * Determine transaction type from texts
+     */
+    private fun determineTransactionType(texts: List<String>): TransactionType {
+        val fullText = texts.joinToString(" ")
+        
+        return when {
+            WaveSelectorUtils.isSentTransaction(fullText) -> TransactionType.SENT
+            WaveSelectorUtils.isReceivedTransaction(fullText) -> TransactionType.RECEIVED
+            else -> {
+                // Check for negative/positive amount
+                val amountText = findAmountText(texts)
+                when {
+                    amountText.startsWith("-") -> TransactionType.SENT
+                    amountText.startsWith("+") -> TransactionType.RECEIVED
+                    else -> TransactionType.UNKNOWN
+                }
+            }
+        }
+    }
+    
+    /**
+     * Check if there are more transactions to load
+     */
+    private fun hasMoreTransactions(): Boolean {
+        // Check if we can scroll down
+        return automationEngine.hasScrollableContent(ScrollDirection.DOWN)
+    }
+    
+    /**
+     * Generate unique key for transaction
+     */
+    private fun generateTransactionKey(transaction: ExtractedData): String {
+        return "${transaction.amount}_${transaction.date}_${transaction.recipient}"
+    }
+}

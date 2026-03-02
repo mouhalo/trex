@@ -1,0 +1,515 @@
+package com.rex.transactions.capture
+
+import com.rex.transactions.automation.engine.AutomationEngine
+import com.rex.transactions.automation.extractors.BaseExtractor
+import com.rex.transactions.automation.models.CaptureState
+import kotlinx.coroutines.flow.firstOrNull
+import com.rex.transactions.automation.models.ExtractedData
+import com.rex.transactions.automation.utils.RetryUtils
+import com.rex.transactions.data.local.database.entities.TransactionEntity
+import com.rex.transactions.data.local.database.entities.toDomain
+import com.rex.transactions.domain.entities.Settings
+import com.rex.transactions.domain.entities.TransactionDirection
+import com.rex.transactions.domain.entities.TransactionSource
+import com.rex.transactions.domain.entities.WalletConfig
+import com.rex.transactions.domain.repository.SettingsRepository
+import com.rex.transactions.domain.repository.TransactionRepository
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+import timber.log.Timber
+import java.util.*
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Manager class for capture operations
+ * Note: This class is provided by CaptureModule, not constructor injection
+ */
+class CaptureManager(
+    private val automationEngine: AutomationEngine,
+    private val transactionRepository: TransactionRepository,
+    private val settingsRepository: SettingsRepository,
+    private val extractors: Map<String, @JvmSuppressWildcards BaseExtractor>,
+    private val idGenerator: TransactionIdGenerator
+) {
+    
+    private val _captureState = MutableStateFlow(CaptureState.IDLE)
+    val captureState: StateFlow<CaptureState> = _captureState.asStateFlow()
+    
+    private val _transactionCount = MutableStateFlow(0)
+    val transactionCount: StateFlow<Int> = _transactionCount.asStateFlow()
+    
+    private val _linesReadCount = MutableStateFlow(0)
+    val linesReadCount: StateFlow<Int> = _linesReadCount.asStateFlow()
+    
+    private var captureJob: Job? = null
+    private val captureScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    
+    private var isPaused = false
+    
+    /**
+     * Start the capture process
+     */
+    suspend fun startCapture(): Boolean {
+        return try {
+            _captureState.value = CaptureState.INITIALIZING
+            _linesReadCount.value = 0
+            
+            // Initialize automation engine with retry
+            val initResult = RetryUtils.retryWithBackoff(
+                config = RetryUtils.Configs.FAST
+            ) { attemptNumber ->
+                Timber.d("Initializing automation engine, attempt $attemptNumber")
+                automationEngine.initialize()
+            }
+            
+            when (initResult) {
+                is RetryUtils.RetryResult.Success -> {
+                    if (!initResult.value) {
+                        Timber.e("Automation engine initialization returned false")
+                        _captureState.value = CaptureState.ERROR
+                        return false
+                    }
+                    Timber.d("Automation engine initialized successfully on attempt ${initResult.attemptNumber}")
+                }
+                is RetryUtils.RetryResult.Failure -> {
+                    Timber.e(initResult.lastException, "Failed to initialize automation engine after ${initResult.totalAttempts} attempts")
+                    _captureState.value = CaptureState.ERROR
+                    return false
+                }
+            }
+            
+            // Get settings
+            val settings = settingsRepository.getSettingsSync()
+            val enabledWallets = settings.walletConfigs.filter { it.enabled }
+            
+            if (enabledWallets.isEmpty()) {
+                Timber.e("No wallets enabled for capture")
+                _captureState.value = CaptureState.ERROR
+                return false
+            }
+            
+            // Start capture job
+            captureJob = captureScope.launch {
+                _captureState.value = CaptureState.CAPTURING
+                captureLoop(enabledWallets)
+            }
+            
+            true
+        } catch (e: Exception) {
+            Timber.e(e, "Error starting capture")
+            _captureState.value = CaptureState.ERROR
+            false
+        }
+    }
+    
+    /**
+     * Main capture loop
+     */
+    private suspend fun captureLoop(wallets: List<WalletConfig>) {
+        while (isActive && _captureState.value != CaptureState.STOPPING) {
+            if (isPaused) {
+                delay(500)
+                continue
+            }
+            
+            for (wallet in wallets) {
+                if (!isActive || _captureState.value == CaptureState.STOPPING) break
+                
+                try {
+                    captureFromWallet(wallet)
+                } catch (e: Exception) {
+                    Timber.e(e, "Error capturing from ${wallet.name}")
+                }
+                
+                // Delay between wallet captures
+                delay(5000)
+            }
+            
+            // Delay before next cycle
+            delay(10000)
+        }
+        
+        _captureState.value = CaptureState.IDLE
+    }
+    
+    /**
+     * Capture transactions from a specific wallet
+     */
+    private suspend fun captureFromWallet(wallet: WalletConfig) {
+        val extractor = extractors[wallet.name] ?: run {
+            Timber.w("No extractor found for ${wallet.name}")
+            return
+        }
+        
+        Timber.d("Starting capture from ${wallet.name}")
+        
+        // Pre-fetch recent transactions sequentially to omit redundant modal popup clicks
+        val recentTransactions = try {
+            transactionRepository.getAllTransactions().firstOrNull()
+                ?.takeLast(500) // fetch 500 recent entries to test against
+                ?: emptyList()
+        } catch(e: Exception) {
+            emptyList()
+        }
+        
+        // Extract transactions with retry logic
+        val retryResult = RetryUtils.retryWithBackoff<List<ExtractedData>>(
+            config = RetryUtils.Configs.STANDARD.copy(
+                shouldRetry = { e ->
+                    // Don't retry if paused or stopped
+                    if (isPaused || _captureState.value != CaptureState.CAPTURING) {
+                        false
+                    } else {
+                        RetryUtils.isRetryableException(e)
+                    }
+                }
+            )
+        ) { attemptNumber ->
+            Timber.d("Extraction attempt $attemptNumber for ${wallet.name}")
+            extractor.extractTransactions(
+                onTransactionScanned = {
+                    _linesReadCount.value = _linesReadCount.value + 1
+                },
+                isTransactionAlreadySaved = { amount, direction, recipient, shortDate ->
+                    recentTransactions.any { existing ->
+                        kotlin.math.abs(amount - existing.amount) < 0.01 &&
+                        direction == existing.direction.name &&
+                        recipientsMatch(recipient.trim().lowercase(), existing.recipient.trim().lowercase()) &&
+                        (shortDate.lowercase().contains(existing.date.dayOfMonth.toString()) ||
+                         shortDate.lowercase().contains("aujourd'hui") ||
+                         shortDate.lowercase().contains("hier"))
+                    }
+                }
+            )
+        }
+        
+        when (retryResult) {
+            is RetryUtils.RetryResult.Success -> {
+                val extractedData = retryResult.value
+                if (extractedData.isNotEmpty()) {
+                    Timber.d("Successfully extracted ${extractedData.size} transactions from ${wallet.name} on attempt ${retryResult.attemptNumber}")
+                    
+                    // Convert and save transactions with retry
+                    val transactions = extractedData.map { data ->
+                        mapToTransaction(data, wallet.name)
+                    }
+                    
+                    // Save with retry
+                    RetryUtils.retryOrThrow(
+                        config = RetryUtils.Configs.FAST
+                    ) { attemptNumber ->
+                        Timber.d("Save attempt $attemptNumber for ${transactions.size} transactions")
+                        saveTransactions(transactions)
+                    }
+                } else {
+                    Timber.d("No transactions found in ${wallet.name}")
+                }
+            }
+            is RetryUtils.RetryResult.Failure -> {
+                Timber.e(retryResult.lastException, "Failed to extract transactions from ${wallet.name} after ${retryResult.totalAttempts} attempts")
+                // Continue with next wallet instead of stopping
+            }
+        }
+    }
+    
+    /**
+     * Map extracted data to transaction entity
+     */
+    private fun mapToTransaction(
+        extracted: ExtractedData,
+        source: String
+    ): TransactionEntity {
+        val amount = try {
+            extracted.amount.toDoubleOrNull() ?: 0.0
+        } catch (e: Exception) {
+            0.0
+        }
+        
+        val direction = when (extracted.type) {
+            com.rex.transactions.automation.models.TransactionType.SENT -> TransactionDirection.OUTGOING
+            com.rex.transactions.automation.models.TransactionType.RECEIVED -> TransactionDirection.INCOMING
+            else -> TransactionDirection.OUTGOING
+        }
+        
+        val now = java.time.LocalDateTime.now()
+        
+        return TransactionEntity(
+            id = idGenerator.generateUniqueId(extracted, source, now),
+            serviceOrApp = source,
+            amount = amount,
+            date = parseDate(extracted.date),
+            recipient = extracted.recipient ?: "Unknown",
+            reference = extracted.reference ?: "",
+            direction = direction.name,
+            rawText = extracted.rawData,
+            confidence = extracted.confidence,
+            source = TransactionSource.SCREEN_CAPTURE.name,
+            category = null,
+            description = null,
+            createdAt = now.format(java.time.format.DateTimeFormatter.ISO_LOCAL_DATE_TIME),
+            updatedAt = now.format(java.time.format.DateTimeFormatter.ISO_LOCAL_DATE_TIME)
+        )
+    }
+    
+    
+    /**
+     * Parse date string to ISO date string
+     */
+    private fun parseDate(dateStr: String): String {
+        try {
+            // First try custom Wave app dates (e.g. "4 févr. 2026 10:09 PM")
+            var normalized = dateStr.lowercase(java.util.Locale.ROOT)
+            
+            val frenchMonths = mapOf(
+                "janv." to "01", "janvier" to "01",
+                "févr." to "02", "février" to "02", "fevr." to "02", "fevrier" to "02",
+                "mars" to "03",
+                "avr." to "04", "avril" to "04",
+                "mai" to "05",
+                "juin" to "06",
+                "juil." to "07", "juillet" to "07",
+                "août" to "08", "aout" to "08",
+                "sept." to "09", "septembre" to "09",
+                "oct." to "10", "octobre" to "10",
+                "nov." to "11", "novembre" to "11",
+                "déc." to "12", "décembre" to "12", "dec." to "12", "decembre" to "12"
+            )
+            
+            var matchedMonth = false
+            for ((key, value) in frenchMonths) {
+                if (normalized.contains(key)) {
+                    normalized = normalized.replace(key, value)
+                    matchedMonth = true
+                    break
+                }
+            }
+            
+            if (matchedMonth) {
+                normalized = normalized.replace("p.m.", "PM").replace("a.m.", "AM")
+                                       .replace("pm", "PM").replace("am", "AM")
+                
+                normalized = normalized.replace(Regex("\\s+"), " ").trim()
+                
+                val customFormats = listOf(
+                    "d MM yyyy h:mm a",
+                    "dd MM yyyy h:mm a",
+                    "d MM yyyy HH:mm",
+                    "dd MM yyyy HH:mm"
+                )
+                
+                for (format in customFormats) {
+                    try {
+                        val formatter = java.time.format.DateTimeFormatter.ofPattern(format, java.util.Locale.US)
+                        val dateTime = java.time.LocalDateTime.parse(normalized, formatter)
+                        return dateTime.format(java.time.format.DateTimeFormatter.ISO_LOCAL_DATE_TIME)
+                    } catch (e: Exception) {
+                        // ignore and try next
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            Timber.e(e, "Error parsing normalized French date from Wave")
+        }
+        
+        // General formats fallback
+        val formats = listOf(
+            "yyyy-MM-dd HH:mm:ss",
+            "dd/MM/yyyy HH:mm",
+            "dd-MM-yyyy HH:mm",
+            "yyyy-MM-dd HH:mm",
+            "dd MMM yyyy HH:mm",
+            "d MMM yyyy h:mm a",
+            "dd/MM/yyyy h:mm a"
+        )
+        
+        val fallbackDateStr = dateStr.replace("p.m.", "PM").replace("a.m.", "AM")
+                                     .replace("pm", "PM").replace("am", "AM")
+        
+        for (format in formats) {
+            try {
+                val formatter = java.time.format.DateTimeFormatter.ofPattern(format, java.util.Locale.US)
+                val dateTime = java.time.LocalDateTime.parse(fallbackDateStr, formatter)
+                return dateTime.format(java.time.format.DateTimeFormatter.ISO_LOCAL_DATE_TIME)
+            } catch (e: Exception) {
+                // Try next format
+            }
+        }
+        
+        Timber.w("Failed to parse date '$dateStr', falling back to current time")
+        // If no format matches, return current time
+        return java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ISO_LOCAL_DATE_TIME)
+    }
+    
+    /**
+     * Save transactions to repository
+     */
+    private suspend fun saveTransactions(transactions: List<TransactionEntity>) {
+        try {
+            var newCount = 0
+            var duplicateCount = 0
+            
+            // Get recent transactions for duplicate checking
+            val recentTransactions = transactionRepository.getAllTransactions()
+                .firstOrNull()
+                ?.takeLast(100) // Check against last 100 transactions
+                ?: emptyList()
+            
+            transactions.forEach { transactionEntity ->
+                // First check by ID
+                val existingById = transactionRepository.getTransactionById(transactionEntity.id)
+                
+                if (existingById != null) {
+                    duplicateCount++
+                    Timber.d("Transaction already exists by ID: ${transactionEntity.id}")
+                } else {
+                    // Check for potential duplicates by content
+                    val potentialDuplicate = recentTransactions.find { existing ->
+                        isPotentialDuplicate(transactionEntity, existing)
+                    }
+                    
+                    if (potentialDuplicate != null) {
+                        duplicateCount++
+                        Timber.w("Potential duplicate detected: new=${transactionEntity.id}, existing=${potentialDuplicate.id}")
+                    } else {
+                        // Save new transaction
+                        val transaction = transactionEntity.toDomain()
+                        val result = transactionRepository.addTransaction(transaction)
+                        if (result.isSuccess) {
+                            newCount++
+                        }
+                    }
+                }
+            }
+            
+            if (newCount > 0) {
+                _transactionCount.value += newCount
+            }
+            
+            // Clear ID generator cache periodically
+            if (idGenerator.getCacheSize() > 1000) {
+                idGenerator.clearCache()
+                Timber.d("Cleared transaction ID cache")
+            }
+            
+            Timber.d("Processed ${transactions.size} transactions: $newCount new, $duplicateCount duplicates")
+            
+        } catch (e: Exception) {
+            Timber.e(e, "Error saving transactions")
+        }
+    }
+    
+    /**
+     * Check if two transactions are potential duplicates
+     */
+    private fun isPotentialDuplicate(
+        new: TransactionEntity,
+        existing: com.rex.transactions.domain.entities.Transaction
+    ): Boolean {
+        // Check if same amount
+        if (kotlin.math.abs(new.amount - existing.amount) > 0.01) {
+            return false
+        }
+        
+        // Check if same direction
+        if (new.direction != existing.direction.name) {
+            return false
+        }
+        
+        // Check if same recipient (with normalization)
+        val newRecipient = new.recipient.trim().lowercase()
+        val existingRecipient = existing.recipient.trim().lowercase()
+        
+        if (!recipientsMatch(newRecipient, existingRecipient)) {
+            return false
+        }
+        
+        // Check if dates are close (within 5 minutes)
+        val existingDateStr = existing.date.format(java.time.format.DateTimeFormatter.ISO_LOCAL_DATE_TIME)
+        return datesAreClose(new.date, existingDateStr)
+    }
+    
+    /**
+     * Check if two recipients match (handles phone number variations)
+     */
+    private fun recipientsMatch(recipient1: String, recipient2: String): Boolean {
+        if (recipient1 == recipient2) return true
+        
+        // Extract phone numbers and compare
+        val phone1 = recipient1.replace(Regex("[^0-9]"), "").takeLast(9)
+        val phone2 = recipient2.replace(Regex("[^0-9]"), "").takeLast(9)
+        
+        if (phone1.length >= 8 && phone1 == phone2) {
+            return true
+        }
+        
+        // Check if one contains the other (name variations)
+        return recipient1.contains(recipient2) || recipient2.contains(recipient1)
+    }
+    
+    /**
+     * Check if two dates are within 5 minutes of each other
+     */
+    private fun datesAreClose(date1: String, date2: String, maxMinutesDiff: Int = 5): Boolean {
+        return try {
+            val formatter = java.time.format.DateTimeFormatter.ISO_LOCAL_DATE_TIME
+            val dateTime1 = java.time.LocalDateTime.parse(date1, formatter)
+            val dateTime2 = java.time.LocalDateTime.parse(date2, formatter)
+            
+            val minutesDiff = kotlin.math.abs(
+                java.time.Duration.between(dateTime1, dateTime2).toMinutes()
+            )
+            
+            minutesDiff <= maxMinutesDiff
+        } catch (e: Exception) {
+            // If parsing fails, consider them different
+            false
+        }
+    }
+    
+    /**
+     * Pause capture
+     */
+    fun pauseCapture() {
+        if (_captureState.value == CaptureState.CAPTURING) {
+            isPaused = true
+            _captureState.value = CaptureState.PAUSED
+            Timber.d("Capture paused")
+        }
+    }
+    
+    /**
+     * Resume capture
+     */
+    fun resumeCapture() {
+        if (_captureState.value == CaptureState.PAUSED) {
+            isPaused = false
+            _captureState.value = CaptureState.CAPTURING
+            Timber.d("Capture resumed")
+        }
+    }
+    
+    /**
+     * Stop capture
+     */
+    suspend fun stopCapture() {
+        _captureState.value = CaptureState.STOPPING
+        
+        captureJob?.cancelAndJoin()
+        
+        // Cleanup extractors
+        extractors.values.forEach { it.cleanup() }
+        
+        _captureState.value = CaptureState.IDLE
+        _transactionCount.value = 0
+        isPaused = false
+        
+        Timber.d("Capture stopped")
+    }
+    
+    /**
+     * Check if capture is active
+     */
+    private val isActive: Boolean
+        get() = captureJob?.isActive == true
+}

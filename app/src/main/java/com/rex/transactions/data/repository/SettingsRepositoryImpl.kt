@@ -6,6 +6,7 @@ import com.rex.transactions.data.local.database.entities.toEntity
 import com.rex.transactions.domain.entities.AppTheme
 import com.rex.transactions.domain.entities.ExportFormat
 import com.rex.transactions.domain.entities.Settings
+import com.rex.transactions.domain.entities.WalletConfig
 import com.rex.transactions.domain.repository.SettingsRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -109,7 +110,12 @@ class SettingsRepositoryImpl @Inject constructor(
             language = "fr",
             notificationsEnabled = true,
             autoBackupEnabled = false,
-            exportFormat = ExportFormat.JSON
+            exportFormat = ExportFormat.JSON,
+            walletConfigs = listOf(
+                WalletConfig("Wave", "com.wave.personal", true),
+                WalletConfig("Orange Money", "com.orange.money.android", true),
+                WalletConfig("Wari", "com.attijari.wari", true)
+            )
         )
     }
 }

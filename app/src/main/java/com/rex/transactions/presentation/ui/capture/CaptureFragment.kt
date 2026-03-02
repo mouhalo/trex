@@ -1,26 +1,48 @@
 package com.rex.transactions.presentation.ui.capture
 
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityManager
+import android.widget.Toast
 import androidx.fragment.app.Fragment
-import androidx.navigation.fragment.findNavController
+import androidx.fragment.app.viewModels
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.rex.transactions.R
+import com.rex.transactions.automation.models.CaptureState
+import com.rex.transactions.automation.service.AutomationAccessibilityService
+import com.rex.transactions.capture.CaptureManager
 import com.rex.transactions.databinding.FragmentCaptureBinding
-import com.rex.transactions.databinding.DialogCaptureChoiceBinding
-import com.rex.transactions.utils.PermissionUtils
-import pub.devrel.easypermissions.EasyPermissions
-import pub.devrel.easypermissions.AppSettingsDialog
+import com.rex.transactions.overlay.OverlayService
+import com.rex.transactions.utils.PermissionStateManager
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.launch
 
 /**
- * Capture Fragment - Shows capture method selection modal
+ * Fragment for capture functionality
  */
-class CaptureFragment : Fragment(), EasyPermissions.PermissionCallbacks {
+@AndroidEntryPoint
+class CaptureFragment : Fragment() {
     
     private var _binding: FragmentCaptureBinding? = null
     private val binding get() = _binding!!
+    
+    private val viewModel: CaptureViewModel by viewModels()
+    
+    companion object {
+        private const val REQUEST_OVERLAY_PERMISSION = 1001
+        private const val REQUEST_ACCESSIBILITY_PERMISSION = 1002
+    }
     
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -33,106 +55,237 @@ class CaptureFragment : Fragment(), EasyPermissions.PermissionCallbacks {
     
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        // Afficher automatiquement le modal de choix quand on arrive sur cet écran
-        showCaptureChoiceModal()
+        
+        setupUI()
+        observeViewModel()
     }
     
-    private fun showCaptureChoiceModal() {
-        val dialogBinding = DialogCaptureChoiceBinding.inflate(layoutInflater)
-        
-        val dialog = MaterialAlertDialogBuilder(requireContext())
-            .setView(dialogBinding.root)
-            .setCancelable(true)
-            .create()
-            
-        // Option Scanner SMS
-        dialogBinding.cardScanSms.setOnClickListener {
-            dialog.dismiss()
-            handleSMSCaptureChoice()
+    private fun setupUI() {
+        binding.startCaptureButton.setOnClickListener {
+            checkAndStartCapture()
         }
         
-        // Option Capture d'écran
-        dialogBinding.cardCaptureScreen.setOnClickListener {
-            dialog.dismiss()
-            handleScreenCaptureChoice()
+        binding.openSettingsButton.setOnClickListener {
+            openAppSettings()
         }
         
-        // Bouton Annuler
-        dialogBinding.btnCancel.setOnClickListener {
-            dialog.dismiss()
-            // Retourner à l'onglet précédent (Home)
-            findNavController().navigate(R.id.navigation_home)
-        }
-        
-        dialog.show()
+        // Check permissions status
+        updatePermissionStatus()
     }
     
-    private fun handleSMSCaptureChoice() {
-        if (PermissionUtils.hasSMSPermission(requireContext())) {
-            // Permission déjà accordée, naviguer vers l'écran SMS
-            navigateToSMSCapture()
-        } else {
-            // Demander la permission SMS
-            PermissionUtils.requestSMSPermissions(
-                this,
-                getString(R.string.permission_sms_rationale)
-            )
-        }
+    /**
+     * Check if accessibility service is enabled
+     */
+    /**
+     * Check if accessibility service is enabled
+     */
+    private fun isAccessibilityServiceEnabled(): Boolean {
+        return com.rex.transactions.utils.AccessibilityUtils.isAccessibilityServiceEnabled(requireContext())
     }
     
-    private fun handleScreenCaptureChoice() {
-        // TODO: Sera implémenté dans le Module 2
-        showMessage("Capture d'écran sera implémentée dans le Module 2")
-        // Pour l'instant, retourner à l'accueil
-        findNavController().navigate(R.id.navigation_home)
-    }
-    
-    private fun navigateToSMSCapture() {
-        // Naviguer vers l'écran dédié SMS Scanner
-        findNavController().navigate(R.id.navigation_sms_scanner)
-    }
-    
-    private fun showMessage(message: String) {
-        // Simple toast ou snackbar
-        com.google.android.material.snackbar.Snackbar.make(
-            binding.root, 
-            message, 
-            com.google.android.material.snackbar.Snackbar.LENGTH_LONG
-        ).show()
-    }
-    
-    // EasyPermissions callbacks
-    override fun onPermissionsGranted(requestCode: Int, perms: MutableList<String>) {
-        when (requestCode) {
-            PermissionUtils.SMS_PERMISSION_REQUEST_CODE -> {
-                // Permission SMS accordée, procéder au scan
-                navigateToSMSCapture()
-            }
-        }
-    }
-    
-    override fun onPermissionsDenied(requestCode: Int, perms: MutableList<String>) {
-        when (requestCode) {
-            PermissionUtils.SMS_PERMISSION_REQUEST_CODE -> {
-                if (EasyPermissions.somePermissionPermanentlyDenied(this, perms)) {
-                    // Afficher dialogue des paramètres
-                    AppSettingsDialog.Builder(this).build().show()
-                } else {
-                    showMessage("Permission SMS requise pour scanner les messages")
+    private fun observeViewModel() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    viewModel.captureState.collect { state ->
+                        updateCaptureState(state)
+                    }
                 }
-                // Retourner à l'accueil
-                findNavController().navigate(R.id.navigation_home)
+                
+                launch {
+                    viewModel.transactionCount.collect { count ->
+                        binding.transactionCountText.text = "Transactions captured: $count"
+                    }
+                }
+                
+                launch {
+                    viewModel.errorMessage.collect { error ->
+                        error?.let {
+                            showError(it)
+                        }
+                    }
+                }
             }
         }
     }
     
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<out String>,
-        grantResults: IntArray
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        EasyPermissions.onRequestPermissionsResult(requestCode, permissions, grantResults, this)
+    private fun updateCaptureState(state: CaptureState) {
+        when (state) {
+            CaptureState.IDLE -> {
+                binding.captureStatusText.text = "Ready to capture"
+                binding.startCaptureButton.isEnabled = true
+                binding.startCaptureButton.text = "Start Capture"
+            }
+            CaptureState.INITIALIZING -> {
+                binding.captureStatusText.text = "Initializing..."
+                binding.startCaptureButton.isEnabled = false
+            }
+            CaptureState.CAPTURING -> {
+                binding.captureStatusText.text = "Capture in progress"
+                binding.startCaptureButton.isEnabled = true
+                binding.startCaptureButton.text = "Stop Capture"
+            }
+            CaptureState.PAUSED -> {
+                binding.captureStatusText.text = "Capture paused"
+                binding.startCaptureButton.isEnabled = true
+                binding.startCaptureButton.text = "Resume Capture"
+            }
+            CaptureState.STOPPING -> {
+                binding.captureStatusText.text = "Stopping..."
+                binding.startCaptureButton.isEnabled = false
+            }
+            CaptureState.ERROR -> {
+                binding.captureStatusText.text = "Error occurred"
+                binding.startCaptureButton.isEnabled = true
+                binding.startCaptureButton.text = "Retry"
+            }
+        }
+    }
+    
+    private fun checkAndStartCapture() {
+        if (viewModel.captureState.value == CaptureState.CAPTURING) {
+            // Stop capture
+            stopCapture()
+        } else {
+            // Check permissions
+            when {
+                !OverlayService.checkOverlayPermission(requireContext()) -> {
+                    requestOverlayPermission()
+                }
+                !isAccessibilityServiceEnabled() -> {
+                    requestAccessibilityPermission()
+                }
+                else -> {
+                    startCapture()
+                }
+            }
+        }
+    }
+    
+    private fun startCapture() {
+        // Start overlay service
+        OverlayService.startService(requireContext())
+        
+        // Update UI
+        Toast.makeText(context, "Capture started", Toast.LENGTH_SHORT).show()
+    }
+    
+    private fun stopCapture() {
+        // Stop overlay service
+        OverlayService.stopService(requireContext())
+        
+        // Update UI
+        Toast.makeText(context, "Capture stopped", Toast.LENGTH_SHORT).show()
+    }
+    
+    private fun requestOverlayPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle("Overlay Permission Required")
+                .setMessage("TREX needs overlay permission to show the capture widget on top of other apps.")
+                .setPositiveButton("Grant Permission") { _, _ ->
+                    val intent = Intent(
+                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:${requireContext().packageName}")
+                    )
+                    startActivityForResult(intent, REQUEST_OVERLAY_PERMISSION)
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+        }
+    }
+    
+    private fun requestAccessibilityPermission() {
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle("Service d'accessibilité requis")
+            .setMessage("TREX a besoin du service d'accessibilité pour capturer automatiquement les transactions depuis vos applications de paiement mobile.")
+            .setPositiveButton("Activer") { _, _ ->
+                val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                startActivityForResult(intent, REQUEST_ACCESSIBILITY_PERMISSION)
+            }
+            .setNegativeButton("Annuler", null)
+            .show()
+    }
+    
+    private fun updatePermissionStatus() {
+        val hasOverlayPermission = OverlayService.checkOverlayPermission(requireContext())
+        val hasAccessibilityPermission = isAccessibilityServiceEnabled()
+        
+        when {
+            !hasOverlayPermission && !hasAccessibilityPermission -> {
+                binding.permissionStatusCard.visibility = View.VISIBLE
+                binding.permissionStatusText.text = "Permissions requises : Overlay et Accessibilité"
+            }
+            !hasOverlayPermission -> {
+                binding.permissionStatusCard.visibility = View.VISIBLE
+                binding.permissionStatusText.text = "Permission overlay non accordée"
+            }
+            !hasAccessibilityPermission -> {
+                binding.permissionStatusCard.visibility = View.VISIBLE
+                binding.permissionStatusText.text = "Service d'accessibilité non activé"
+            }
+            else -> {
+                binding.permissionStatusCard.visibility = View.GONE
+            }
+        }
+    }
+    
+    private fun openAppSettings() {
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.parse("package:${requireContext().packageName}")
+        }
+        startActivity(intent)
+    }
+    
+    private fun showError(message: String) {
+        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+    }
+    
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        
+        when (requestCode) {
+            REQUEST_OVERLAY_PERMISSION -> {
+                updatePermissionStatus()
+                
+                if (OverlayService.checkOverlayPermission(requireContext())) {
+                    // Check if we also need accessibility permission
+                    if (!isAccessibilityServiceEnabled()) {
+                        requestAccessibilityPermission()
+                    } else {
+                        startCapture()
+                    }
+                }
+            }
+            REQUEST_ACCESSIBILITY_PERMISSION -> {
+                updatePermissionStatus()
+                
+                if (isAccessibilityServiceEnabled() && OverlayService.checkOverlayPermission(requireContext())) {
+                    startCapture()
+                }
+            }
+        }
+    }
+    
+    override fun onResume() {
+        super.onResume()
+        updatePermissionStatus()
+        
+        // Update permission states
+        PermissionStateManager.updatePermissionStates(requireContext())
+        
+        // Check if service was previously enabled but got disabled
+        val wasAccessibilityEnabled = PermissionStateManager.wasAccessibilityEnabled(requireContext())
+        val isCurrentlyEnabled = isAccessibilityServiceEnabled()
+        
+        if (wasAccessibilityEnabled && !isCurrentlyEnabled) {
+            // Service was disabled, show message
+            Toast.makeText(
+                context, 
+                "Le service d'accessibilité a été désactivé. Veuillez le réactiver.", 
+                Toast.LENGTH_LONG
+            ).show()
+        }
     }
     
     override fun onDestroyView() {

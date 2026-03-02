@@ -6,6 +6,7 @@ import androidx.room.PrimaryKey
 import com.rex.transactions.domain.entities.AppTheme
 import com.rex.transactions.domain.entities.ExportFormat
 import com.rex.transactions.domain.entities.Settings
+import com.rex.transactions.domain.entities.WalletConfig
 
 /**
  * Room entity for Settings table
@@ -43,17 +44,34 @@ data class SettingsEntity(
     val autoBackupEnabled: Boolean,
     
     @ColumnInfo(name = "export_format")
-    val exportFormat: String
+    val exportFormat: String,
+    
+    @ColumnInfo(name = "wallet_packages")
+    val walletPackages: String = "{\"Wave\":\"com.wave.personal\",\"OrangeMoney\":\"com.orange.money.android\",\"Wari\":\"com.attijari.wari\"}" // JSON map: {"Wave": "com.wave.personal", ...}
 )
 
 /**
  * Extension function to convert SettingsEntity to Domain Settings
  */
 fun SettingsEntity.toDomain(): Settings {
+    val gson = com.google.gson.Gson()
     val sendersList = try {
-        com.google.gson.Gson().fromJson(selectedSenders, Array<String>::class.java).toList()
+        gson.fromJson(selectedSenders, Array<String>::class.java).toList()
     } catch (e: Exception) {
         listOf("Orange Money", "Wave", "Wari")
+    }
+    
+    val walletConfigsList = try {
+        val walletMap = gson.fromJson(walletPackages, Map::class.java) as Map<String, String>
+        walletMap.map { (name, packageName) ->
+            WalletConfig(name, packageName, true)
+        }
+    } catch (e: Exception) {
+        listOf(
+            WalletConfig("Wave", "com.wave.personal", true),
+            WalletConfig("Orange Money", "com.orange.money.android", true),
+            WalletConfig("Wari", "com.attijari.wari", true)
+        )
     }
     
     return Settings(
@@ -67,7 +85,8 @@ fun SettingsEntity.toDomain(): Settings {
         language = language,
         notificationsEnabled = notificationsEnabled,
         autoBackupEnabled = autoBackupEnabled,
-        exportFormat = ExportFormat.valueOf(exportFormat)
+        exportFormat = ExportFormat.valueOf(exportFormat),
+        walletConfigs = walletConfigsList
     )
 }
 
@@ -75,7 +94,13 @@ fun SettingsEntity.toDomain(): Settings {
  * Extension function to convert Domain Settings to SettingsEntity
  */
 fun Settings.toEntity(): SettingsEntity {
-    val sendersJson = com.google.gson.Gson().toJson(selectedSenders)
+    val gson = com.google.gson.Gson()
+    val sendersJson = gson.toJson(selectedSenders)
+    
+    val walletPackagesMap = walletConfigs.associate { config ->
+        config.name to config.packageName
+    }
+    val walletPackagesJson = gson.toJson(walletPackagesMap)
     
     return SettingsEntity(
         id = id,
@@ -88,6 +113,7 @@ fun Settings.toEntity(): SettingsEntity {
         language = language,
         notificationsEnabled = notificationsEnabled,
         autoBackupEnabled = autoBackupEnabled,
-        exportFormat = exportFormat.name
+        exportFormat = exportFormat.name,
+        walletPackages = walletPackagesJson
     )
 }

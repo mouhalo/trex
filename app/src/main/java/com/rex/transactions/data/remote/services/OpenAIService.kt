@@ -14,6 +14,17 @@ import javax.inject.Singleton
 import kotlinx.coroutines.delay
 
 /**
+ * Résultat de la validation de la clé API
+ */
+enum class ApiKeyStatus {
+    VALID,
+    INVALID_FORMAT,
+    EXPIRED_OR_INVALID,
+    QUOTA_EXCEEDED,
+    NETWORK_ERROR
+}
+
+/**
  * OpenAI Service for extracting transactions from SMS using AI
  */
 @Singleton
@@ -26,6 +37,73 @@ class OpenAIService @Inject constructor(
         private const val TAG = "OpenAIService"
         // Clé API OpenAI
         private const val OPENAI_API_KEY = "YOUR_OPENAI_API_KEY_HERE"
+    }
+    
+    /**
+     * Valide le format et la validité de la clé API OpenAI.
+     * Retourne un ApiKeyStatus indiquant l'état de la clé.
+     */
+    suspend fun validateApiKey(): ApiKeyStatus {
+        // 1. Vérification du format
+        if (!OPENAI_API_KEY.startsWith("sk-")) {
+            Log.e(TAG, "Clé API invalide: ne commence pas par 'sk-'. Début: ${OPENAI_API_KEY.take(5)}...")
+            return ApiKeyStatus.INVALID_FORMAT
+        }
+        if (OPENAI_API_KEY.length < 30) {
+            Log.e(TAG, "Clé API invalide: trop courte (${OPENAI_API_KEY.length} caractères)")
+            return ApiKeyStatus.INVALID_FORMAT
+        }
+        
+        // 2. Test réel avec un appel minimal à OpenAI
+        return try {
+            val testRequest = OpenAIRequest(
+                model = "gpt-3.5-turbo",
+                messages = listOf(
+                    OpenAIRequestMessage(role = "user", content = "test")
+                ),
+                maxTokens = 1
+            )
+            
+            val response = openAIApi.createChatCompletion(
+                authorization = "Bearer $OPENAI_API_KEY",
+                request = testRequest
+            )
+            
+            when (response.code()) {
+                200 -> {
+                    Log.d(TAG, "✅ Clé API valide et fonctionnelle")
+                    ApiKeyStatus.VALID
+                }
+                401 -> {
+                    Log.e(TAG, "❌ Clé API expirée ou invalide (HTTP 401)")
+                    ApiKeyStatus.EXPIRED_OR_INVALID
+                }
+                429 -> {
+                    Log.w(TAG, "⚠️ Quota API dépassé (HTTP 429)")
+                    ApiKeyStatus.QUOTA_EXCEEDED
+                }
+                else -> {
+                    Log.e(TAG, "❌ Erreur API inattendue: ${response.code()} - ${response.message()}")
+                    ApiKeyStatus.EXPIRED_OR_INVALID
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Erreur réseau lors de la validation de la clé API", e)
+            ApiKeyStatus.NETWORK_ERROR
+        }
+    }
+    
+    /**
+     * Retourne un message utilisateur lisible pour un ApiKeyStatus donné
+     */
+    fun getApiKeyStatusMessage(status: ApiKeyStatus): String {
+        return when (status) {
+            ApiKeyStatus.VALID -> "Clé API OpenAI valide ✅"
+            ApiKeyStatus.INVALID_FORMAT -> "Format de clé API invalide. La clé doit commencer par 'sk-'."
+            ApiKeyStatus.EXPIRED_OR_INVALID -> "Clé API expirée ou invalide. Veuillez la renouveler sur platform.openai.com."
+            ApiKeyStatus.QUOTA_EXCEEDED -> "Quota API dépassé. Vérifiez votre solde sur platform.openai.com."
+            ApiKeyStatus.NETWORK_ERROR -> "Erreur réseau. Vérifiez votre connexion internet."
+        }
     }
     
     /**
@@ -124,6 +202,17 @@ SMS à analyser : $smsText"""
         if (smsMessages.isEmpty()) {
             return emptyList()
         }
+        
+        // Validation de la clé API avant de commencer
+        onProgress?.invoke("Vérification de la clé API OpenAI...")
+        val keyStatus = validateApiKey()
+        if (keyStatus != ApiKeyStatus.VALID) {
+            val message = getApiKeyStatusMessage(keyStatus)
+            Log.e(TAG, "Clé API non valide: $message")
+            onProgress?.invoke("❌ $message")
+            throw IllegalStateException(message)
+        }
+        onProgress?.invoke("Clé API valide ✅")
         
         // Paramètres d'optimisation
         val MAX_TOKENS_PER_REQUEST = 10000 // Réduit pour éviter les réponses tronquées

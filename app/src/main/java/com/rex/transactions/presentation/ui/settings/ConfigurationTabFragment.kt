@@ -18,6 +18,29 @@ class ConfigurationTabFragment : Fragment() {
     
     private val settingsViewModel: SettingsViewModel by activityViewModels()
     
+    // Déclaration du lanceur d'activité pour sélectionner la base de données
+    private val importDbLauncher = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            settingsViewModel.importDatabase(
+                uri = uri,
+                onSuccess = { newSize ->
+                    android.app.AlertDialog.Builder(requireContext())
+                        .setTitle("Félicitations")
+                        .setMessage("La base de données a été chargée avec succès !\n\nNouvelle taille : $newSize\n\nPour que les changements prennent effet proprement, l'application va être redémarrée.")
+                        .setPositiveButton("Redémarrer") { _, _ ->
+                            requireActivity().finishAffinity()
+                            System.exit(0)
+                        }
+                        .setCancelable(false)
+                        .show()
+                },
+                onError = { error ->
+                    android.widget.Toast.makeText(requireContext(), "Erreur : $error", android.widget.Toast.LENGTH_LONG).show()
+                }
+            )
+        }
+    }
+    
     override fun onCreateView(
         inflater: LayoutInflater,
         container: ViewGroup?,
@@ -61,6 +84,71 @@ class ConfigurationTabFragment : Fragment() {
                 else -> 30
             }
             settingsViewModel.updateScanLimit(limit)
+        }
+        
+        // Actions stockage
+        binding.buttonResetDb.setOnClickListener {
+            // Afficher une boîte de dialogue de confirmation avant
+            android.app.AlertDialog.Builder(requireContext())
+                .setTitle("Réinitialiser la base")
+                .setMessage("Êtes-vous sûr de vouloir supprimer toutes les transactions extraites ? Cette action est irréversible.")
+                .setPositiveButton("Oui") { _, _ -> 
+                    settingsViewModel.resetDatabase(
+                        onSuccess = {
+                            // Afficher une boîte de dialogue de confirmation APRÈS succès
+                            android.app.AlertDialog.Builder(requireContext())
+                                .setTitle("Félicitations")
+                                .setMessage("La base de données a été réinitialisée avec succès !")
+                                .setPositiveButton("OK", null)
+                                .show()
+                        },
+                        onError = { error ->
+                            android.widget.Toast.makeText(requireContext(), "Erreur : $error", android.widget.Toast.LENGTH_LONG).show()
+                        }
+                    ) 
+                }
+                .setNegativeButton("Annuler", null)
+                .show()
+        }
+        
+        binding.buttonMoveDb.setOnClickListener {
+            // Afficher une boîte de dialogue de confirmation
+            android.app.AlertDialog.Builder(requireContext())
+                .setTitle("Sauvegarde Base")
+                .setMessage("Voulez-vous copier la base de données vers le dossier Téléchargements (Downloads) ?")
+                .setPositiveButton("Oui") { _, _ -> 
+                    settingsViewModel.exportDatabase(
+                        onSuccess = { path ->
+                            android.app.AlertDialog.Builder(requireContext())
+                                .setTitle("Base exportée")
+                                .setMessage("La base de données a été sauvegardée avec succès.\n\nVous la trouverez dans :\n$path")
+                                .setPositiveButton("OK", null)
+                                .show()
+                        },
+                        onError = { error ->
+                            android.app.AlertDialog.Builder(requireContext())
+                                .setTitle("Erreur de sauvegarde")
+                                .setMessage("Impossible de sauvegarder : $error")
+                                .setPositiveButton("OK", null)
+                                .show()
+                        }
+                    ) 
+                }
+                .setNegativeButton("Annuler", null)
+                .show()
+        }
+        
+        binding.buttonImportDb.setOnClickListener {
+            // Avertir l'utilisateur avant d'écraser la base
+            android.app.AlertDialog.Builder(requireContext())
+                .setTitle("Importer une sauvegarde")
+                .setMessage("La restauration remplacera toutes vos transactions actuelles et effacera l'historique.\n\nContinuer ?")
+                .setPositiveButton("Oui") { _, _ -> 
+                    // Lance le sélecteur de fichier (MIME générique pour attraper les .db)
+                    importDbLauncher.launch("*/*") 
+                }
+                .setNegativeButton("Annuler", null)
+                .show()
         }
     }
     
@@ -134,7 +222,18 @@ class ConfigurationTabFragment : Fragment() {
         settingsViewModel.isLoading.observe(viewLifecycleOwner) { isLoading ->
             binding.progressBar.visibility = if (isLoading) View.VISIBLE else View.GONE
             binding.buttonValidate.isEnabled = !isLoading && !settingsViewModel.isInDemoMode()
+            binding.buttonResetDb.isEnabled = !isLoading && !settingsViewModel.isInDemoMode()
+            binding.buttonMoveDb.isEnabled = !isLoading && !settingsViewModel.isInDemoMode()
+            binding.buttonImportDb.isEnabled = !isLoading && !settingsViewModel.isInDemoMode()
         }
+        
+        // Observer la taille de la base
+        settingsViewModel.dbSize.observe(viewLifecycleOwner) { size ->
+            binding.textViewDbSize.text = "Taille : $size"
+        }
+        
+        // Calcul initial
+        settingsViewModel.calculateDbSize()
     }
     
     override fun onDestroyView() {

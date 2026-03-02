@@ -1,6 +1,15 @@
 package com.rex.transactions.domain.entities
 
 /**
+ * Wallet configuration for app capture
+ */
+data class WalletConfig(
+    val name: String,
+    val packageName: String,
+    val enabled: Boolean = true
+)
+
+/**
  * Settings domain entity for app configuration
  */
 data class Settings(
@@ -14,7 +23,12 @@ data class Settings(
     val language: String = "fr",            // App language
     val notificationsEnabled: Boolean = true,
     val autoBackupEnabled: Boolean = false,
-    val exportFormat: ExportFormat = ExportFormat.JSON
+    val exportFormat: ExportFormat = ExportFormat.JSON,
+    val walletConfigs: List<WalletConfig> = listOf(
+        WalletConfig("Wave", "com.wave.personal", true),
+        WalletConfig("Orange Money", "com.orange.money.android", true),
+        WalletConfig("Wari", "com.attijari.wari", true)
+    )
 )
 
 /**

@@ -1,0 +1,19 @@
+--------- beginning of main
+03-01 20:33:19.079  8693 10233 D CaptureManager: No transactions found in Wave
+03-01 20:33:24.088  8693 10233 W CaptureManager: No extractor found for OrangeMoney
+03-01 20:33:29.097  8693 10233 D CaptureManager: Starting capture from Wari
+03-01 20:34:10.545  8693 10233 D CaptureManager: No transactions found in Wari
+03-01 20:34:25.562  8693 10233 D CaptureManager: Starting capture from Wave
+03-01 20:35:07.019  8693 10233 D CaptureManager: No transactions found in Wave
+03-01 20:35:12.026  8693 10233 W CaptureManager: No extractor found for OrangeMoney
+03-01 20:35:17.034  8693 10233 D CaptureManager: Starting capture from Wari
+03-01 20:35:58.317  8693 10233 D CaptureManager: No transactions found in Wari
+03-01 20:36:13.329  8693 10233 D CaptureManager: Starting capture from Wave
+03-01 20:36:54.736  8693 10233 D CaptureManager: No transactions found in Wave
+03-01 20:36:59.743  8693 10233 W CaptureManager: No extractor found for OrangeMoney
+03-01 20:37:04.750  8693 10233 D CaptureManager: Starting capture from Wari
+03-01 20:37:34.262  8693  8693 D CaptureManager: Capture paused
+03-01 20:37:41.334  8693 10233 E WaveExtractor: Error extracting transactions
+03-01 20:37:41.334  8693 10233 E WaveExtractor: kotlinx.coroutines.JobCancellationException: StandaloneCoroutine was cancelled; job=StandaloneCoroutine{Cancelling}@a60275b
+03-01 20:37:41.335  8693 10233 D CaptureManager: No transactions found in Wari
+03-01 20:37:41.338  8693  8693 D CaptureManager: Capture stopped

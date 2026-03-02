@@ -1,0 +1,34 @@
+--------- beginning of main
+03-01 22:09:35.344 D/WaveExtractor( 6164): Opening transaction modal for element 3
+03-01 22:09:37.476 D/WaveExtractor( 6164): Successfully extracted transaction from modal: 290_19 févr. 2026 5:17 PM_Paiement Mass Neex sow
+03-01 22:09:39.155 D/WaveExtractor( 6164): Opening transaction modal for element 4
+03-01 22:09:41.302 D/WaveExtractor( 6164): Successfully extracted transaction from modal: 150_19 févr. 2026 10:08 AM_Paiement Touba Oil Foire Gainde Fatma Pompe 6
+03-01 22:09:43.084 D/WaveExtractor( 6164): Opening transaction modal for element 5
+03-01 22:09:45.276 D/WaveExtractor( 6164): Successfully extracted transaction from modal: 424_19 févr. 2026 8:33 AM_Payé SEN'EAU 115011546620
+03-01 22:09:47.042 D/WaveExtractor( 6164): Opening transaction modal for element 6
+03-01 22:09:49.239 D/WaveExtractor( 6164): Successfully extracted transaction from modal: 417_19 févr. 2026 8:33 AM_Payé Senelec 21085220507
+03-01 22:09:50.997 D/WaveExtractor( 6164): Opening transaction modal for element 7
+03-01 22:09:53.182 D/WaveExtractor( 6164): Successfully extracted transaction from modal: 303_19 févr. 2026 8:32 AM_Payé SEN'EAU 745066531003
+03-01 22:09:57.786 D/WaveExtractor( 6164): Extracted 24 transactions
+03-01 22:09:57.788 D/CaptureManager( 6164): Successfully extracted 24 transactions from Wave on attempt 1
+03-01 22:09:58.285 D/CaptureManager( 6164): Processed 24 transactions: 24 new, 0 duplicates
+03-01 22:10:03.292 W/CaptureManager( 6164): No extractor found for OrangeMoney
+03-01 22:10:08.301 D/CaptureManager( 6164): Starting capture from Wari
+03-01 22:10:08.312 D/WaveExtractor( 6164): Navigating to transactions in Wave
+03-01 22:10:15.107 W/WaveExtractor( 6164): Could not find specific navigation elements. Assuming transactions are visible on current screen.
+03-01 22:10:17.275 D/WaveExtractor( 6164): Opening transaction modal for element 0
+03-01 22:10:19.433 D/WaveExtractor( 6164): Successfully extracted transaction from modal: 505_16 févr. 2026 3:19 PM_Virement bancaire vers ••5884
+03-01 22:10:21.226 D/WaveExtractor( 6164): Opening transaction modal for element 1
+03-01 22:10:23.292 D/CaptureManager( 6164): Capture paused
+03-01 22:10:23.327 D/WaveExtractor( 6164): Successfully extracted transaction from modal: 101_14 févr. 2026 10:53 PM_Virement bancaire vers ••5884
+03-01 22:10:24.235 E/WaveExtractor( 6164): Error extracting visible transactions via modal clicking
+03-01 22:10:24.235 E/WaveExtractor( 6164): kotlinx.coroutines.JobCancellationException: StandaloneCoroutine was cancelled; job=StandaloneCoroutine{Cancelling}@c4a6ac3
+03-01 22:10:24.297 E/AutomationEngine( 6164): Failed to scroll
+03-01 22:10:24.297 E/AutomationEngine( 6164): kotlinx.coroutines.JobCancellationException: StandaloneCoroutine was cancelled; job=StandaloneCoroutine{Cancelling}@c4a6ac3
+03-01 22:10:24.300 E/WaveExtractor( 6164): Error extracting transactions
+03-01 22:10:24.300 E/WaveExtractor( 6164): kotlinx.coroutines.JobCancellationException: StandaloneCoroutine was cancelled; job=StandaloneCoroutine{Cancelling}@c4a6ac3
+03-01 22:10:24.303 D/CaptureManager( 6164): Successfully extracted 2 transactions from Wari on attempt 1
+03-01 22:10:24.352 E/CaptureManager( 6164): Error saving transactions
+03-01 22:10:24.352 E/CaptureManager( 6164): kotlinx.coroutines.JobCancellationException: StandaloneCoroutine was cancelled; job=StandaloneCoroutine{Cancelling}@c4a6ac3
+03-01 22:10:24.357 D/CaptureManager( 6164): Capture stopped
+03-01 22:10:26.883 D/CaptureManager( 6164): Capture stopped

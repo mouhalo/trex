@@ -149,10 +149,15 @@ class HomeFragment : BaseFragment<FragmentHomeBinding, HomeViewModel>(),
                 viewModel.onNavigationHandled()
             }
             
-            // Show SMS scan result
-            if (uiState.smsScanned && uiState.lastScanResult != null) {
-                showScanResult(uiState.lastScanResult!!)
-                viewModel.onScanResultShown()
+            // Show SMS scan result or error
+            if (uiState.smsScanned) {
+                if (uiState.scanErrorMessage != null) {
+                    showScanError(uiState.scanErrorMessage!!)
+                    viewModel.onScanResultShown()
+                } else if (uiState.lastScanResult != null) {
+                    showScanResult(uiState.lastScanResult!!)
+                    viewModel.onScanResultShown()
+                }
             }
         }
     }
@@ -171,6 +176,24 @@ class HomeFragment : BaseFragment<FragmentHomeBinding, HomeViewModel>(),
         
         MaterialAlertDialogBuilder(requireContext())
             .setTitle("Résultat du scan")
+            .setMessage(message)
+            .setPositiveButton("OK") { dialog, _ ->
+                dialog.dismiss()
+            }
+            .show()
+    }
+    
+    private fun showScanError(errorMessage: String) {
+        val message = buildString {
+            appendLine("❌ Erreur lors du scan SMS")
+            appendLine()
+            appendLine(errorMessage)
+            appendLine()
+            appendLine("💡 Vérifiez votre clé API OpenAI dans les paramètres ou sur platform.openai.com")
+        }
+        
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle("Erreur du scan")
             .setMessage(message)
             .setPositiveButton("OK") { dialog, _ ->
                 dialog.dismiss()

@@ -4,7 +4,6 @@ import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import androidx.navigation.findNavController
 import androidx.navigation.ui.AppBarConfiguration
-import androidx.navigation.ui.setupActionBarWithNavController
 import androidx.navigation.ui.setupWithNavController
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.rex.transactions.R
@@ -45,8 +44,28 @@ class MainActivity : AppCompatActivity() {
             )
         )
         
-        setupActionBarWithNavController(navController, appBarConfiguration)
+        // Removed setupActionBarWithNavController since we're using NoActionBar theme
+        // If you need an ActionBar, add a Toolbar to your layout and call setSupportActionBar(toolbar)
         navView.setupWithNavController(navController)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        checkAccessibilityPermissions()
+    }
+
+    private fun checkAccessibilityPermissions() {
+        if (!com.rex.transactions.utils.AccessibilityUtils.isAccessibilityServiceEnabled(this, packageName)) {
+            showAccessibilityDialog()
+        }
+    }
+
+    private fun showAccessibilityDialog() {
+        val tag = com.rex.transactions.presentation.ui.permissions.AccessibilityPermissionDialog.TAG
+        if (supportFragmentManager.findFragmentByTag(tag) == null) {
+            com.rex.transactions.presentation.ui.permissions.AccessibilityPermissionDialog.newInstance()
+                .show(supportFragmentManager, tag)
+        }
     }
 
     override fun onSupportNavigateUp(): Boolean {

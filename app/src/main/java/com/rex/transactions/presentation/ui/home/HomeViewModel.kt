@@ -74,12 +74,18 @@ class HomeViewModel @Inject constructor(
                 onSuccess = { scanResult ->
                     _uiState.value = _uiState.value.copy(
                         smsScanned = true,
-                        lastScanResult = scanResult
+                        lastScanResult = scanResult,
+                        scanErrorMessage = null
                     )
                     // Refresh data to show new transactions
                     loadHomeData()
                 },
                 onFailure = { error ->
+                    _uiState.value = _uiState.value.copy(
+                        smsScanned = true,
+                        lastScanResult = null,
+                        scanErrorMessage = error.message ?: "Erreur inconnue lors du scan"
+                    )
                     handleError(error)
                 }
             )
@@ -96,7 +102,8 @@ class HomeViewModel @Inject constructor(
     fun onScanResultShown() {
         _uiState.value = _uiState.value.copy(
             smsScanned = false,
-            lastScanResult = null
+            lastScanResult = null,
+            scanErrorMessage = null
         )
     }
     
@@ -116,5 +123,6 @@ data class HomeUiState(
     val shouldNavigateToCapture: Boolean = false,
     val shouldNavigateToSmsScanner: Boolean = false,
     val smsScanned: Boolean = false,
-    val lastScanResult: ScanSMSResult? = null
+    val lastScanResult: ScanSMSResult? = null,
+    val scanErrorMessage: String? = null
 )

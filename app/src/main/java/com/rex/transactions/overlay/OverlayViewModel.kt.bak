@@ -1,0 +1,121 @@
+package com.rex.transactions.overlay
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.rex.transactions.automation.models.CaptureState
+import com.rex.transactions.capture.CaptureManager
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
+import timber.log.Timber
+import javax.inject.Inject
+
+/**
+ * ViewModel for overlay service
+ */
+@HiltViewModel
+class OverlayViewModel @Inject constructor(
+    private val captureManager: CaptureManager
+) : ViewModel() {
+    
+    private val _captureState = MutableStateFlow(CaptureState.IDLE)
+    val captureState: StateFlow<CaptureState> = _captureState.asStateFlow()
+    
+    private val _transactionCount = MutableStateFlow(0)
+    val transactionCount: StateFlow<Int> = _transactionCount.asStateFlow()
+    
+    private val _errorMessage = MutableStateFlow<String?>(null)
+    val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
+    
+    init {
+        observeCaptureManager()
+    }
+    
+    /**
+     * Observe capture manager state
+     */
+    private fun observeCaptureManager() {
+        viewModelScope.launch {
+            captureManager.captureState.collect { state ->
+                _captureState.value = state
+            }
+        }
+        
+        viewModelScope.launch {
+            captureManager.transactionCount.collect { count ->
+                _transactionCount.value = count
+            }
+        }
+    }
+    
+    /**
+     * Toggle capture (play/pause)
+     */
+    fun toggleCapture() {
+        viewModelScope.launch {
+            try {
+                when (_captureState.value) {
+                    CaptureState.IDLE -> startCapture()
+                    CaptureState.CAPTURING -> pauseCapture()
+                    CaptureState.PAUSED -> resumeCapture()
+                    else -> {
+                        Timber.w("Cannot toggle capture in state: ${_captureState.value}")
+                    }
+                }
+            } catch (e: Exception) {
+                Timber.e(e, "Error toggling capture")
+                _errorMessage.value = "Failed to toggle capture: ${e.message}"
+            }
+        }
+    }
+    
+    /**
+     * Start capture process
+     */
+    private suspend fun startCapture() {
+        _captureState.value = CaptureState.INITIALIZING
+        
+        val success = captureManager.startCapture()
+        if (!success) {
+            _captureState.value = CaptureState.ERROR
+            _errorMessage.value = "Failed to start capture"
+        }
+    }
+    
+    /**
+     * Pause capture
+     */
+    private fun pauseCapture() {
+        captureManager.pauseCapture()
+    }
+    
+    /**
+     * Resume capture
+     */
+    private fun resumeCapture() {
+        captureManager.resumeCapture()
+    }
+    
+    /**
+     * Stop capture completely
+     */
+    fun stopCapture() {
+        viewModelScope.launch {
+            _captureState.value = CaptureState.STOPPING
+            captureManager.stopCapture()
+            _transactionCount.value = 0
+        }
+    }
+    
+    /**
+     * Cleanup resources
+     */
+    fun cleanup() {
+        stopCapture()
+    }
+    
+    override fun onCleared() {
+        super.onCleared()
+        cleanup()
+    }
+}

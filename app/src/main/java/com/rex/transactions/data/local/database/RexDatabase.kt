@@ -19,7 +19,7 @@ import com.rex.transactions.data.local.database.entities.TransactionEntity
         TransactionEntity::class,
         SettingsEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 abstract class RexDatabase : RoomDatabase() {
@@ -41,6 +41,7 @@ abstract class RexDatabase : RoomDatabase() {
                     DATABASE_NAME
                 )
                     .addCallback(DatabaseCallback())
+                    .addMigrations(MIGRATION_1_2)
                     .build()
                 INSTANCE = instance
                 instance
@@ -58,23 +59,25 @@ abstract class RexDatabase : RoomDatabase() {
                     INSERT INTO settings (
                         id, capture_frequency, auto_scroll_delay, selected_senders,
                         openai_api_key, last_sync, theme, language,
-                        notifications_enabled, auto_backup_enabled, export_format
+                        notifications_enabled, auto_backup_enabled, export_format, wallet_packages
                     ) VALUES (
                         1, 300, 1350, '["Orange Money", "Wave", "Wari"]',
                         '', null, 'LIGHT', 'fr',
-                        1, 0, 'JSON'
+                        1, 0, 'JSON', '{"Wave":"com.wave.personal","OrangeMoney":"com.orange.money.android","Wari":"com.attijari.wari"}'
                     )
                 """.trimIndent())
             }
         }
         
         /**
-         * Migration from version 1 to 2 (example for future use)
+         * Migration from version 1 to 2 - Add wallet_packages to settings
          */
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(database: SupportSQLiteDatabase) {
-                // Example migration - add new column
-                // database.execSQL("ALTER TABLE transactions ADD COLUMN new_column TEXT")
+                // Add wallet_packages column to settings table
+                database.execSQL(
+                    "ALTER TABLE settings ADD COLUMN wallet_packages TEXT NOT NULL DEFAULT '{\"Wave\":\"com.wave.personal\",\"OrangeMoney\":\"com.orange.money.android\",\"Wari\":\"com.attijari.wari\"}'"
+                )
             }
         }
     }

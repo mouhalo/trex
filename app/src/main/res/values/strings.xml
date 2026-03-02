@@ -36,4 +36,12 @@
     <string name="permission_sms_rationale">L\'accès aux SMS est nécessaire pour analyser les notifications de transaction.</string>
     <string name="permission_storage_rationale">L\'accès au stockage est nécessaire pour sauvegarder les captures d\'écran.</string>
     
+    <!-- Overlay Widget -->
+    <string name="minimize">Minimiser</string>
+    <string name="play_pause">Lecture/Pause</string>
+    <string name="stop">Arrêter</string>
+    
+    <!-- Accessibility Service -->
+    <string name="accessibility_service_description">TREX utilise ce service pour capturer automatiquement les transactions depuis vos applications de paiement mobile. Ce service peut lire le contenu de l\'écran et effectuer des actions automatiques.</string>
+    
 </resources>

@@ -1,0 +1,9 @@
+--------- beginning of main
+03-01 21:15:29.459 17738 18067 D CaptureManager: No transactions found in Wave
+03-01 21:15:34.464 17738 18067 W CaptureManager: No extractor found for OrangeMoney
+03-01 21:15:39.468 17738 18067 D CaptureManager: Starting capture from Wari
+03-01 21:15:49.418 17738 17738 D CaptureManager: Capture paused
+03-01 21:15:51.492 17738 18067 E WaveExtractor: Error extracting visible transactions via modal clicking
+03-01 21:15:51.492 17738 18067 E WaveExtractor: kotlinx.coroutines.JobCancellationException: StandaloneCoroutine was cancelled; job=StandaloneCoroutine{Cancelling}@9703b90
+03-01 21:15:51.520 17738 18067 D CaptureManager: No transactions found in Wari
+03-01 21:15:51.533 17738 17738 D CaptureManager: Capture stopped

@@ -1,0 +1,3 @@
+--------- beginning of main
+03-01 20:37:41.333  8693 10233 E AutomationEngine: Failed to scroll
+03-01 20:37:41.333  8693 10233 E AutomationEngine: kotlinx.coroutines.JobCancellationException: StandaloneCoroutine was cancelled; job=StandaloneCoroutine{Cancelling}@a60275b

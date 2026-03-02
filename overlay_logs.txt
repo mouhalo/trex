@@ -1,0 +1,11 @@
+--------- beginning of main
+03-01 19:58:44.375 29343 29343 D OverlayService: OverlayService onCreate() - START
+03-01 19:58:44.376 29343 29343 D OverlayService: OverlayService - overlayManager injected successfully
+03-01 19:58:44.376 29343 29343 D OverlayService: OverlayService - setting up foreground service...
+03-01 19:58:44.388 29343 29343 D OverlayService: OverlayService - foreground service setup complete
+03-01 19:58:44.388 29343 29343 D OverlayService: OverlayService - setting up overlay...
+03-01 19:58:44.418 29343 29343 D OverlayService: OverlayService - overlay setup complete
+03-01 19:58:44.419 29343 29343 D OverlayService: OverlayService - observing manager...
+03-01 19:58:44.420 29343 29343 D OverlayService: OverlayService onCreate() - COMPLETE
+03-01 19:58:44.422 29343 29343 D OverlayService: OverlayService started
+03-01 19:58:44.649 29343 29343 D AutomationService: Window changed: com.rex.transactions.debug - android.widget.FrameLayout

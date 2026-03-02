@@ -47,5 +47,26 @@
     
     <!-- Additional Dark Theme Colors -->
     <color name="gray_light">#FF9E9E9E</color>
+    <color name="gray_600">#FF757575</color>
+    
+    <!-- Material Design 3 Colors -->
+    <color name="primary">@color/blue_500</color>
+    <color name="surface">@color/surface_light</color>
+    <color name="on_surface">#FF000000</color>
+    <color name="on_surface_variant">#FF757575</color>
+    <color name="error">@color/red_500</color>
+    <color name="error_container">#FFFFEBEE</color>
+    <color name="on_error_container">#FFB71C1C</color>
+    
+    <!-- Additional Material3 colors -->
+    <color name="blue_100">#FFBBDEFB</color>
+    <color name="blue_900">#FF0D47A1</color>
+    <color name="teal_100">#FFB2DFDB</color>
+    <color name="teal_900">#FF004D40</color>
+    <color name="red_100">#FFFFCDD2</color>
+    <color name="red_900">#FFB71C1C</color>
+    <color name="surface_variant">#FFF5F5F5</color>
+    <color name="outline">#FF79747E</color>
+    <color name="outline_variant">#FFCAC4D0</color>
     
 </resources>

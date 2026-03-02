@@ -1,0 +1,19 @@
+--------- beginning of main
+03-01 22:01:38.380 W/WaveExtractor(31292): Could not find specific navigation elements. Assuming transactions are visible on current screen.
+03-01 22:01:40.540 D/WaveExtractor(31292): Opening transaction modal for element 0
+03-01 22:01:42.702 D/WaveExtractor(31292): Successfully extracted transaction from modal: 257_25 févr. 2026 4:24 PM_Paiement Clinique Medic'Kane
+03-01 22:01:44.453 D/WaveExtractor(31292): Opening transaction modal for element 1
+03-01 22:01:46.567 D/WaveExtractor(31292): Successfully extracted transaction from modal: 360_25 févr. 2026 4:12 PM_Transfert depuis coffre
+03-01 22:01:48.319 D/WaveExtractor(31292): Opening transaction modal for element 2
+03-01 22:01:50.454 D/WaveExtractor(31292): Successfully extracted transaction from modal: 380_25 févr. 2026 7:09 AM_Paiement Clinique Medic'Kane
+03-01 22:01:52.202 D/WaveExtractor(31292): Opening transaction modal for element 3
+03-01 22:01:54.399 D/WaveExtractor(31292): Successfully extracted transaction from modal: 870_24 févr. 2026 12:13 PM_Paiement ICELABO SOFT * Into
+03-01 22:01:56.157 D/WaveExtractor(31292): Opening transaction modal for element 4
+03-01 22:01:58.328 D/WaveExtractor(31292): Successfully extracted transaction from modal: 151_23 févr. 2026 5:16 PM_À Nazir A M 78 634 73 07
+03-01 22:02:00.123 D/WaveExtractor(31292): Opening transaction modal for element 5
+03-01 22:02:02.307 D/WaveExtractor(31292): Successfully extracted transaction from modal: 100_23 févr. 2026 4:49 PM_Paiement ICELABO SOFT * Into
+03-01 22:02:04.054 D/WaveExtractor(31292): Opening transaction modal for element 6
+03-01 22:02:06.205 D/WaveExtractor(31292): Successfully extracted transaction from modal: 358_23 févr. 2026 4:07 PM_À Khady K 76 923 03 01
+03-01 22:02:07.955 D/WaveExtractor(31292): Opening transaction modal for element 7
+03-01 22:02:10.110 D/WaveExtractor(31292): Successfully extracted transaction from modal: 370_23 févr. 2026 1:33 PM_De Sylvie P 77 558 80 28
+03-01 22:02:15.038 D/WaveExtractor(31292): Opening transaction modal for element 0
