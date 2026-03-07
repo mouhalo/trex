@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Projet
 
-**TREX** (Transaction Register Expert) - Application Android pour automatiser la capture et l'analyse des transactions financieres mobiles au Senegal (Orange Money, Wave, Wari, Free Money) via GPT-4o Vision (screenshots de modals) et analyse SMS (GPT-3.5).
+**TREX** (Transaction Register Expert) - Application Android pour automatiser la capture et l'analyse des transactions financieres mobiles au Senegal (Orange Money, Wave, Wari, Free Money). Deux modes d'extraction : **Local** (parsing AccessibilityService, gratuit, par defaut) et **Vision** (GPT-4o, fallback). Analyse SMS via GPT-3.5.
 
 ## Commandes de Build
 
@@ -66,7 +66,8 @@ data/         (Room DB + Retrofit/OpenAI + Repository impls)
 ### Modules specifiques au domaine
 
 - **`automation/`** : Moteur d'automatisation UI via AccessibilityService. Extracteurs par wallet (Wave implemente). Contient `AutomationEngine`, extracteurs, selectors, validation, `TransactionConformityChecker`.
-- **`capture/`** : `CaptureManager` orchestre le pipeline Vision (screenshots → GPT-4o → conformite → sauvegarde). `ScreenshotCapture` utilise `AccessibilityService.takeScreenshot()`. `TransactionMapper` convertit les donnees extraites.
+- **`capture/`** : `CaptureManager` orchestre les pipelines d'extraction. Mode **Local** (par defaut) : `LocalExtractionService` + `ModalTextParser` parsent les noeuds texte du modal. Mode **Vision** (fallback) : screenshots → GPT-4o → JSON. `ScreenshotCapture`, `TransactionMapper` pour la conversion.
+- **`capture/local/`** : `ModalTextParser` (pure Kotlin, testable) detecte 15 types de transactions Wave par pattern matching sur la description. `LocalExtractionService` (Hilt) orchestre lecture rootNode → parsing → ExtractedData.
 - **`overlay/`** : Service flottant (widget play/pause/stop) en bas de l'ecran pour controler la capture sans quitter l'app cible.
 
 ### Navigation
@@ -84,29 +85,43 @@ Room v2.6.1, version schema = 3.
 - Callback `onCreate` : insertion settings par defaut
 - Nom DB : `rex_database`
 
-### Pipeline Vision (extraction Wave)
+### Pipeline Local (extraction Wave — par defaut, gratuit)
 
-Flux en 3 phases, traitement par lots de 15 screenshots :
+Flux en 2 phases, traitement transaction par transaction :
 
 ```
 Phase 1 (gratuit) : AccessibilityService scan la liste Wave
   → Verifie montant+date dans capture_history → skip les deja connus
 
-Phase 2a (local) : Ouvre modals des nouvelles tx, prend screenshots (540px, JPEG 70%)
-Phase 2b (API) : Envoie batch de 5 images a GPT-4o Vision → JSON structure
-Phase 2c (local) : TransactionConformityChecker rejette coffre/annule/doublons
-
-Phase 3 : Sauvegarde transactions conformes + historise dans capture_history
+Phase 2 (local) : Ouvre modal de chaque nouvelle tx
+  → LocalExtractionService lit tous les noeuds texte du rootNode
+  → ModalTextParser detecte le type par pattern matching sur la description
+  → Extrait paires label-valeur (Statut, Frais, Date, ID, etc.)
+  → Rejette coffre/cadeau/carte prepayee/annule (isInternal ou sans ID)
+  → Sauvegarde transactions conformes + historise dans capture_history
 ```
 
 Composants cles :
-- **`VisionExtractionService`** : encode images base64, envoie batches de 5 a GPT-4o, parse JSON
-- **`TransactionConformityChecker`** : valide les resultats Vision (rejette coffre, annule, sans ID, doublons)
-- **`ScreenshotCapture`** : utilise `AccessibilityService.takeScreenshot()` (API 30+)
+- **`ModalTextParser`** : pure Kotlin, detecte 15 types Wave, extraction label-valeur
+- **`LocalExtractionService`** : Hilt singleton, orchestre rootNode → textes → parsing
 - **`CaptureHistoryDao`** : dedup par montant+date, historise par transaction_reference
 - **`CaptureSessionDao`** : suivi sessions (dates, compteurs, statut)
 
-6 types de modals Wave reconnus : ENVOI_P2P, RECEPTION_P2P, PAIEMENT_MARCHAND, ACHAT_CARTE, COFFRE_DEPOT, COFFRE_RETRAIT, PAIEMENT_FACTURE, ACHAT_CREDIT, VIREMENT_BANCAIRE, CODE_WOYOFAL
+### Pipeline Vision (fallback, payant)
+
+Flux en 3 phases, traitement par lots de 15 screenshots :
+
+```
+Phase 1 (gratuit) : AccessibilityService scan la liste Wave
+Phase 2 (API) : Screenshots modals → GPT-4o Vision → JSON → ConformityChecker
+Phase 3 : Sauvegarde transactions conformes
+```
+
+Composants : `VisionExtractionService`, `TransactionConformityChecker`, `ScreenshotCapture`
+
+### 15 types de modals Wave reconnus
+
+ENVOI_P2P, RECEPTION_P2P, RECEPTION_MARCHAND, PAIEMENT_MARCHAND, PAIEMENT_FACTURE, CODE_WOYOFAL, ACHAT_CREDIT, ACHAT_CARTE, VIREMENT_BANCAIRE_IN, VIREMENT_BANCAIRE_OUT, RETRAIT, TRANSFERT_CARTE (interne), COFFRE (interne), CADEAU_WAVE (interne), UNKNOWN
 
 ## Conventions
 
@@ -124,7 +139,7 @@ Composants cles :
 1. **`ScreenCaptureService`** (foreground, mediaProjection) : capture d'ecran
 2. **`OverlayService`** (foreground, dataSync) : widget flottant
 3. **`AutomationAccessibilityService`** : automatisation UI par accessibilite
-4. **`SMSReceiver`** (BroadcastReceiver) : reception SMS en temps reel
+4. **`SMSReceiver`** (BroadcastReceiver) : reception SMS en temps reel — **desactive dans le manifest** (classe non implementee, provoquait un crash `ClassNotFoundException` qui tuait le service d'accessibilite)
 
 ## Points d'attention
 
@@ -137,3 +152,5 @@ Composants cles :
 - Les screenshots sont redimensionnes a 540px de large et compresses en JPEG 70% (~50KB) avant envoi a l'API.
 - OkHttp logging est en mode BASIC (pas BODY) pour eviter de saturer logcat avec les base64.
 - Timeouts API : 30s connect, 120s read/write.
+- Le `SMSReceiver` est commente dans le manifest car la classe n'existe pas encore. Le declarer sans classe provoque un `ClassNotFoundException` qui crash tout le processus (y compris l'`AccessibilityService`).
+- Le scroll de capture ciblee (periode lointaine) utilise un mecanisme `reachedTargetPeriod` pour eviter que les chevauchements de pages pendant le scroll rapide ne declenchent l'arret premature (`consecutiveEmptyPages`). Limites : 200 pages max, 5 pages vides consecutives apres avoir atteint la periode cible.

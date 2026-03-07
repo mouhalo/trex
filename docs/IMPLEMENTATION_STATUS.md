@@ -145,4 +145,130 @@ adb logcat | grep "WaveExtractor"
 
 ---
 
-**État actuel : 100% complété** — Capture ciblée par période fonctionnelle ✅
+## ✅ Phase 5 : Corrections et Robustesse (Terminée - 7 Mars 2026)
+
+### 5.1 Fix crash SMSReceiver
+- ✅ `SMSReceiver` déclaré dans le manifest mais classe absente → `ClassNotFoundException`
+- ✅ Ce crash tuait tout le processus, y compris l'`AccessibilityService` (marqué `mCrashedServices`)
+- ✅ **Fix** : déclaration commentée dans `AndroidManifest.xml` jusqu'à implémentation de la classe
+
+### 5.2 Fix référence MainActivity dans OverlayService
+- ✅ `OverlayService.kt:299` utilisait `com.rex.transactions.MainActivity` (inexistant)
+- ✅ **Fix** : corrigé en `com.rex.transactions.presentation.ui.main.MainActivity`
+
+### 5.3 Fix scroll prématurément arrêté pour périodes lointaines
+- ✅ **Problème** : lors d'une capture ciblée sur une période lointaine (ex: 2 mois en arrière), le scroll s'arrêtait après quelques pages
+- ✅ **Cause** : `consecutiveEmptyPages` s'incrémentait pendant le scroll rapide (dates > endDate) car les pages se chevauchent avec le scroll par accessibilité → les mêmes éléments apparaissent sur 2-3 pages successives → compteur atteignait `maxConsecutiveEmpty` (3) → arrêt
+- ✅ **Fix** dans `WaveExtractor.kt` :
+  - Ajout flag `reachedTargetPeriod` : le compteur `consecutiveEmptyPages` ne s'active qu'après avoir vu une date dans la période cible
+  - `maxPages` : 50 → **200** (suffisant pour ~6 mois d'historique)
+  - `maxConsecutiveEmpty` : 3 → **5** (plus de tolérance pour les chevauchements)
+
+---
+
+## ✅ Phase 6 : Filtres de Recherche Wave (Terminée - 7 Mars 2026)
+
+### 6.1 Champs de recherche dans CaptureConditions
+- ✅ Ajout `searchPhoneNumber: String?` et `searchRecipientName: String?`
+- ✅ Propriété `hasSearchFilter` et `searchQuery` (priorité téléphone > nom)
+- ✅ `hasConditions` mis à jour pour inclure les filtres de recherche
+
+### 6.2 Support CLASS_NAME dans AutomationEngine
+- ✅ `findElementsByClassName()` dans `AutomationAccessibilityService` (parcours récursif)
+- ✅ `setNodeText()` via `ACTION_SET_TEXT` pour saisir du texte
+- ✅ `SelectorStrategy.CLASS_NAME` supporté dans `findElement()` / `findElements()`
+- ✅ `setElementText()` exposé dans `AutomationEngine`
+
+### 6.3 Recherche native Wave
+- ✅ `WaveSelectors.SEARCH_EDITTEXT_CLASS` pour cibler le champ de recherche
+- ✅ `searchInWave(query)` dans `WaveExtractor` : focus → saisie → attente filtrage
+- ✅ `applySearchFilterIfNeeded()` appelé après navigation vers l'historique
+
+### 6.4 UI dialogue de conditions unifié
+- ✅ **Nouveau** layout `dialog_capture_conditions.xml` : champs téléphone (9 chiffres), nom, période
+- ✅ `CaptureFragment` refondé avec dialogue Material Design complet
+- ✅ Validation téléphone (regex 9 chiffres)
+- ✅ Widget overlay : affichage du filtre de recherche actif (`search_filter_text`)
+
+### 6.5 Propagation des filtres
+- ✅ Chaîne complète : `CaptureFragment → OverlayService (extras) → OverlayManager → CaptureManager → WaveExtractor → Wave EditText`
+
+### Fichiers modifiés/créés (Phase 6)
+```
+domain/entities/CaptureConditions.kt              ← MODIFIÉ (searchPhoneNumber, searchRecipientName)
+automation/service/AutomationAccessibilityService.kt ← MODIFIÉ (findElementsByClassName, setNodeText)
+automation/engine/AutomationEngine.kt              ← MODIFIÉ (CLASS_NAME, setElementText)
+automation/selectors/WaveSelectors.kt              ← MODIFIÉ (SEARCH_EDITTEXT_CLASS)
+automation/extractors/WaveExtractor.kt             ← MODIFIÉ (searchInWave, applySearchFilterIfNeeded)
+overlay/OverlayService.kt                          ← MODIFIÉ (extras recherche, affichage filtre)
+res/layout/overlay_widget.xml                      ← MODIFIÉ (search_filter_text)
+res/layout/dialog_capture_conditions.xml           ← NOUVEAU
+presentation/ui/capture/CaptureFragment.kt         ← MODIFIÉ (dialogue unifié)
+```
+
+---
+
+## ✅ Phase 7 : Extraction Locale sans API (Terminée - 7 Mars 2026)
+
+### 7.1 Objectif
+- Éliminer la dépendance à GPT-4o Vision pour l'extraction des transactions Wave
+- Réduction du coût API de ~$14 000/mois (100K clients) à **$0**
+- Extraction par parsing des nœuds texte AccessibilityService + pattern matching
+
+### 7.2 ModalTextParser — Moteur de parsing
+- ✅ Classe Kotlin pure, sans dépendance Android, entièrement testable
+- ✅ `parse(texts: List<String>): ParsedTransaction?` — point d'entrée principal
+- ✅ `classifyType(description)` — reconnaissance de **15 types** Wave par pattern matching :
+  - ENVOI_P2P, RECEPTION_P2P, RECEPTION_MARCHAND, PAIEMENT_MARCHAND
+  - PAIEMENT_FACTURE, CODE_WOYOFAL, ACHAT_CREDIT, ACHAT_CARTE
+  - VIREMENT_BANCAIRE_IN, VIREMENT_BANCAIRE_OUT, RETRAIT
+  - TRANSFERT_CARTE, COFFRE, CADEAU_WAVE, UNKNOWN
+- ✅ Extraction montant via regex `[+-]?([\d.]+)F` (point = séparateur milliers)
+- ✅ Extraction paires label-valeur (Statut, ID transaction, Frais, etc.)
+- ✅ Filtrage automatique des transactions internes (COFFRE, TRANSFERT_CARTE, CADEAU_WAVE)
+
+### 7.3 LocalExtractionService
+- ✅ `@Singleton` injectable via Hilt
+- ✅ `extractFromCurrentModal()` : lit le rootNode AccessibilityService → extrait tous les textes → appelle le parser
+- ✅ `toExtractedData(parsed)` : conversion vers le format pipeline existant
+- ✅ `extractAllTexts(node)` : parcours récursif profondeur des nœuds texte
+
+### 7.4 Intégration dans le pipeline
+- ✅ `WaveExtractor.extractTransactionsLocal()` : même logique scroll/dedup/conditions que Vision
+- ✅ `CaptureManager.captureFromWalletLocal()` : orchestration sessions + sauvegarde individuelle
+- ✅ **Mode Local par DÉFAUT** dans `captureLoop()` (Vision devient fallback)
+- ✅ `BaseExtractor.extractTransactionsLocal()` avec implémentation par défaut
+
+### 7.5 Correction année GPT-4o (Vision fallback)
+- ✅ `correctYear()` dans CaptureManager : corrige les années aberrantes halluccinées par GPT-4o
+- ✅ Plage valide : `currentYear - 2` à `currentYear`
+
+### 7.6 Tests unitaires
+- ✅ **16 tests** couvrant tous les types de transactions à partir de captures réelles
+- ✅ Tests : ENVOI_P2P, RECEPTION_P2P, PAIEMENT_MARCHAND, COFFRE, CADEAU_WAVE, CODE_WOYOFAL, PAIEMENT_FACTURE, VIREMENT_BANCAIRE_OUT, RETRAIT, ACHAT_CARTE, ACHAT_CREDIT, TRANSFERT_CARTE, STATUS_ANNULE, cas limites
+- ✅ Tous les 16 tests passent
+
+### Fichiers créés/modifiés (Phase 7)
+```
+capture/local/ModalTextParser.kt                   ← NOUVEAU (parsing pattern matching)
+capture/local/LocalExtractionService.kt            ← NOUVEAU (extraction AccessibilityService)
+capture/CaptureManager.kt                          ← MODIFIÉ (captureFromWalletLocal, correctYear)
+automation/extractors/WaveExtractor.kt             ← MODIFIÉ (extractTransactionsLocal)
+automation/extractors/BaseExtractor.kt             ← MODIFIÉ (extractTransactionsLocal default)
+di/CaptureModule.kt                                ← MODIFIÉ (LocalExtractionService injection)
+test/.../capture/local/ModalTextParserTest.kt      ← NOUVEAU (16 tests)
+```
+
+### Comparaison des modes d'extraction
+
+| Critère | Local (défaut) | Vision (fallback) |
+|---------|---------------|-------------------|
+| Coût API | **$0** | ~$0.003/batch de 5 |
+| Latence | ~200ms/tx | ~3s/batch de 5 |
+| Fiabilité | Dépend de la structure UI Wave | Dépend de GPT-4o |
+| Types reconnus | 15 | 10 |
+| Tests | 16 tests unitaires | Intégration uniquement |
+
+---
+
+**État actuel : Phase 7 complétée** — Extraction locale sans API par défaut + filtres de recherche Wave ✅
