@@ -6,6 +6,7 @@ import com.rex.transactions.automation.validation.TransactionConformityChecker
 import com.rex.transactions.capture.CaptureManager
 import com.rex.transactions.capture.ScreenshotCapture
 import com.rex.transactions.capture.TransactionIdGenerator
+import com.rex.transactions.capture.local.LocalExtractionService
 import com.rex.transactions.data.local.database.dao.CaptureHistoryDao
 import com.rex.transactions.data.local.database.dao.CaptureSessionDao
 import com.rex.transactions.data.remote.services.VisionExtractionService
@@ -42,7 +43,8 @@ object CaptureModule {
         conformityChecker: TransactionConformityChecker,
         captureHistoryDao: CaptureHistoryDao,
         captureSessionDao: CaptureSessionDao,
-        screenshotCapture: ScreenshotCapture
+        screenshotCapture: ScreenshotCapture,
+        localExtractionService: LocalExtractionService
     ): CaptureManager {
         return CaptureManager(
             automationEngine,
@@ -54,7 +56,8 @@ object CaptureModule {
             conformityChecker,
             captureHistoryDao,
             captureSessionDao,
-            screenshotCapture
+            screenshotCapture,
+            localExtractionService
         )
     }
 

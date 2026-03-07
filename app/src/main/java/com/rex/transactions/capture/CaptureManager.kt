@@ -13,6 +13,7 @@ import com.rex.transactions.data.local.database.entities.CaptureHistoryEntity
 import com.rex.transactions.data.local.database.entities.CaptureSessionEntity
 import com.rex.transactions.data.local.database.entities.TransactionEntity
 import com.rex.transactions.data.local.database.entities.toDomain
+import com.rex.transactions.capture.local.LocalExtractionService
 import com.rex.transactions.data.remote.services.VisionExtractionService
 import com.rex.transactions.domain.entities.Settings
 import com.rex.transactions.domain.entities.TransactionDirection
@@ -43,7 +44,8 @@ class CaptureManager(
     private val conformityChecker: TransactionConformityChecker,
     private val captureHistoryDao: CaptureHistoryDao,
     private val captureSessionDao: CaptureSessionDao,
-    private val screenshotCapture: ScreenshotCapture
+    private val screenshotCapture: ScreenshotCapture,
+    private val localExtractionService: LocalExtractionService
 ) {
     
     private val _captureState = MutableStateFlow(CaptureState.IDLE)
@@ -146,7 +148,7 @@ class CaptureManager(
                 if (!isActive || _captureState.value == CaptureState.STOPPING) break
 
                 try {
-                    captureFromWalletVision(wallet)
+                    captureFromWalletLocal(wallet)
                 } catch (e: Exception) {
                     Timber.e(e, "Error capturing from ${wallet.name}")
                 }
@@ -245,6 +247,119 @@ class CaptureManager(
         }
     }
     
+    /**
+     * Capture transactions from a wallet using local text parsing (no API)
+     */
+    private suspend fun captureFromWalletLocal(wallet: WalletConfig) {
+        Timber.d("=== Local capture starting for wallet: ${wallet.name} ===")
+        val extractor = extractors[wallet.name]
+        if (extractor == null) {
+            Timber.w("No extractor found for wallet: ${wallet.name}")
+            return
+        }
+
+        if (extractor is com.rex.transactions.automation.extractors.WaveExtractor && captureConditions != null) {
+            extractor.setCaptureConditions(captureConditions)
+        }
+
+        val sessionId = UUID.randomUUID().toString()
+        val now = org.threeten.bp.LocalDateTime.now().toString()
+        val session = CaptureSessionEntity(
+            id = sessionId,
+            startedAt = now
+        )
+        captureSessionDao.insert(session)
+
+        try {
+            val existingIds = captureHistoryDao.getRecent(500)
+                .map { it.transactionReference }
+                .toMutableSet()
+
+            var totalNew = 0
+            val allDates = mutableListOf<String>()
+
+            val totalCaptured = extractor.extractTransactionsLocal(
+                localExtractionService = localExtractionService,
+                onTransactionScanned = { amount, date ->
+                    _linesReadCount.value++
+                    if (amount.isNotBlank()) {
+                        _lastReadInfo.value = TransactionInfo(amount, date)
+                    }
+                },
+                captureHistoryDao = captureHistoryDao,
+                onTransactionExtracted = { extracted ->
+                    try {
+                        val entity = mapToTransaction(extracted, wallet.name)
+
+                        // Double-check periode
+                        if (captureConditions != null && captureConditions!!.hasConditions) {
+                            try {
+                                val txDateTime = java.time.LocalDateTime.parse(entity.date, java.time.format.DateTimeFormatter.ISO_LOCAL_DATE_TIME)
+                                val txLocalDate = txDateTime.toLocalDate()
+
+                                if (captureConditions!!.startDate != null && txLocalDate.isBefore(captureConditions!!.startDate)) {
+                                    Timber.d("Local: transaction hors periode (trop ancienne): $txLocalDate")
+                                    return@extractTransactionsLocal
+                                }
+                                if (captureConditions!!.endDate != null && txLocalDate.isAfter(captureConditions!!.endDate)) {
+                                    Timber.d("Local: transaction hors periode (trop recente): $txLocalDate")
+                                    return@extractTransactionsLocal
+                                }
+                            } catch (e: Exception) {
+                                Timber.e(e, "Impossible de verifier la periode pour: ${entity.date}")
+                            }
+                        }
+
+                        transactionRepository.addTransaction(entity.toDomain())
+
+                        val ref = extracted.reference ?: UUID.randomUUID().toString()
+                        captureHistoryDao.insert(CaptureHistoryEntity(
+                            transactionReference = ref,
+                            amount = entity.amount,
+                            transactionDate = extracted.date,
+                            direction = extracted.type.name,
+                            recipient = extracted.recipient,
+                            captureSessionId = sessionId,
+                            capturedAt = org.threeten.bp.LocalDateTime.now().toString(),
+                            pageIndex = 0
+                        ))
+
+                        existingIds.add(ref)
+                        totalNew++
+                        _transactionCount.value++
+                        _lastSavedInfo.value = TransactionInfo(
+                            entity.amount.toLong().toString(),
+                            entity.date.take(16)
+                        )
+                        if (extracted.date.isNotBlank()) allDates.add(extracted.date)
+                    } catch (e: Exception) {
+                        Timber.e(e, "Failed to save local extraction: ${extracted.reference}")
+                    }
+                }
+            )
+
+            val sortedDates = allDates.sorted()
+            captureSessionDao.update(session.copy(
+                endedAt = org.threeten.bp.LocalDateTime.now().toString(),
+                firstTransactionDate = sortedDates.firstOrNull(),
+                lastTransactionDate = sortedDates.lastOrNull(),
+                transactionsFound = totalCaptured,
+                transactionsNew = totalNew,
+                transactionsSkipped = totalCaptured - totalNew,
+                pagesScrolled = 0,
+                status = "COMPLETED"
+            ))
+
+            Timber.d("=== Local capture complete: $totalNew new / $totalCaptured found ===")
+        } catch (e: Exception) {
+            Timber.e(e, "Local capture failed for ${wallet.name}")
+            captureSessionDao.update(session.copy(
+                endedAt = org.threeten.bp.LocalDateTime.now().toString(),
+                status = "ERROR"
+            ))
+        }
+    }
+
     /**
      * Capture transactions from a wallet using Vision API (screenshot + GPT-4o)
      */

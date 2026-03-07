@@ -11,6 +11,7 @@ import com.rex.transactions.automation.selectors.WaveSelectors
 import com.rex.transactions.automation.selectors.WaveSelectorUtils
 import com.rex.transactions.automation.validation.TransactionValidator
 import com.rex.transactions.capture.ScreenshotCapture
+import com.rex.transactions.capture.local.LocalExtractionService
 import com.rex.transactions.data.local.database.dao.CaptureHistoryDao
 import kotlinx.coroutines.delay
 import timber.log.Timber
@@ -267,6 +268,147 @@ class WaveExtractor @Inject constructor(
                 currentBatch.forEach { it.first.recycle() }
                 currentBatch.clear()
             }
+        }
+
+        return totalCaptured
+    }
+
+    override suspend fun extractTransactionsLocal(
+        localExtractionService: LocalExtractionService,
+        onTransactionScanned: suspend (amount: String, date: String) -> Unit,
+        captureHistoryDao: CaptureHistoryDao?,
+        onTransactionExtracted: suspend (ExtractedData) -> Unit
+    ): Int {
+        var totalCaptured = 0
+        val visitedKeys = mutableSetOf<String>()
+
+        try {
+            Timber.d("=== WaveExtractor Local mode starting ===")
+            if (!isAppRunning()) {
+                if (!launchApp()) {
+                    Timber.e("Failed to launch Wave app for Local extraction")
+                    return 0
+                }
+            }
+
+            if (!navigateToTransactions()) {
+                Timber.e("Failed to navigate to transactions for Local extraction")
+                return 0
+            }
+
+            delay(2000)
+
+            var pageIndex = 0
+            val maxPages = 200
+            var consecutiveEmptyPages = 0
+            val maxConsecutiveEmpty = 5
+            var reachedTargetPeriod = false
+
+            while (pageIndex < maxPages && consecutiveEmptyPages < maxConsecutiveEmpty) {
+                val elements = findTransactionElements()
+                if (elements.isEmpty()) {
+                    Timber.d("No elements found on page $pageIndex, stopping")
+                    break
+                }
+
+                val pageKeys = elements.mapNotNull { el ->
+                    extractTransactionData(el)?.let { generateTransactionKey(it) }
+                }
+
+                val newKeysOnPage = pageKeys.filter { it !in visitedKeys }
+                if (newKeysOnPage.isEmpty()) {
+                    if (reachedTargetPeriod) {
+                        consecutiveEmptyPages++
+                        Timber.d("Page $pageIndex: all ${elements.size} rows already visited ($consecutiveEmptyPages/$maxConsecutiveEmpty)")
+                    } else {
+                        Timber.d("Page $pageIndex: all rows visited but still scrolling to target period")
+                    }
+                    automationEngine.scroll(ScrollDirection.DOWN)
+                    delay(1500)
+                    pageIndex++
+                    continue
+                }
+
+                consecutiveEmptyPages = 0
+                var newOnThisPage = 0
+
+                for (i in elements.indices) {
+                    val freshElements = findTransactionElements()
+                    if (i >= freshElements.size) break
+
+                    val rowDataForInfo = extractTransactionData(freshElements[i])
+                    val rowKey = rowDataForInfo?.let { generateTransactionKey(it) } ?: continue
+
+                    // Phase 0 : Filtrer par Periode (CaptureConditions)
+                    if (captureConditions != null && captureConditions!!.hasConditions) {
+                        val displayDateText = rowDataForInfo.date
+                        val parsedDate = parseWaveDisplayDate(displayDateText)
+
+                        if (parsedDate != null) {
+                            if (captureConditions!!.startDate != null && parsedDate.isBefore(captureConditions!!.startDate)) {
+                                Timber.d("Local: Date ($parsedDate) < startDate. ARRET.")
+                                return totalCaptured
+                            }
+                            if (captureConditions!!.endDate != null && parsedDate.isAfter(captureConditions!!.endDate)) {
+                                Timber.d("Local: Date ($parsedDate) > endDate, scroll sans capture.")
+                                visitedKeys.add(rowKey)
+                                continue
+                            }
+                            reachedTargetPeriod = true
+                        }
+                    }
+
+                    if (rowKey in visitedKeys) continue
+                    visitedKeys.add(rowKey)
+
+                    onTransactionScanned(rowDataForInfo.amount, rowDataForInfo.date)
+
+                    // Dedup from DB
+                    if (captureHistoryDao != null) {
+                        val amount = rowDataForInfo.amount.replace(Regex("[^\\d]"), "").toDoubleOrNull() ?: 0.0
+                        val datePrefix = extractDatePrefix(rowDataForInfo.date)
+                        if (amount > 0 && datePrefix.isNotEmpty()) {
+                            val count = captureHistoryDao.countByAmountAndDate(amount, datePrefix)
+                            if (count > 0) {
+                                Timber.d("Local skip dedup (DB): $amount on $datePrefix")
+                                continue
+                            }
+                        }
+                    }
+
+                    // Open modal and extract locally
+                    if (automationEngine.clickElement(freshElements[i])) {
+                        delay(1200)
+
+                        val parsed = localExtractionService.extractFromCurrentModal()
+                        if (parsed != null
+                            && !parsed.isInternal
+                            && parsed.status != "ANNULE"
+                            && parsed.transactionId != null
+                        ) {
+                            val extracted = localExtractionService.toExtractedData(parsed)
+                            onTransactionExtracted(extracted)
+                            newOnThisPage++
+                            totalCaptured++
+                            Timber.d("Local extracted #$totalCaptured: ${parsed.type} ${parsed.amount}")
+                        } else {
+                            Timber.d("Local: modal skipped (internal=${parsed?.isInternal}, status=${parsed?.status}, id=${parsed?.transactionId})")
+                        }
+
+                        automationEngine.pressBack()
+                        delay(1500)
+                    }
+                }
+
+                Timber.d("Page $pageIndex: $newOnThisPage new local extractions")
+                automationEngine.scroll(ScrollDirection.DOWN)
+                delay(1500)
+                pageIndex++
+            }
+
+            Timber.d("=== Local extraction complete: $totalCaptured transactions ===")
+        } catch (e: Exception) {
+            Timber.e(e, "Error during Local extraction")
         }
 
         return totalCaptured

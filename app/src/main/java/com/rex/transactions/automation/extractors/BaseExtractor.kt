@@ -35,6 +35,18 @@ interface BaseExtractor {
     ): Int = 0
 
     /**
+     * Extract transactions using local text parsing (no API, no screenshots).
+     * Opens each modal, reads AccessibilityService text nodes, and parses locally.
+     * Returns total number of transactions extracted.
+     */
+    suspend fun extractTransactionsLocal(
+        localExtractionService: com.rex.transactions.capture.local.LocalExtractionService,
+        onTransactionScanned: suspend (amount: String, date: String) -> Unit = { _, _ -> },
+        captureHistoryDao: CaptureHistoryDao? = null,
+        onTransactionExtracted: suspend (ExtractedData) -> Unit = {}
+    ): Int = 0
+
+    /**
      * Check if the target app is running
      * @return true if app is in foreground
      */
