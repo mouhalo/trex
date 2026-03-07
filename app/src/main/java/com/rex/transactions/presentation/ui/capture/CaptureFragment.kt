@@ -11,6 +11,8 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityManager
+import android.widget.EditText
+import android.widget.TextView
 import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
@@ -25,6 +27,12 @@ import com.rex.transactions.capture.CaptureManager
 import com.rex.transactions.databinding.FragmentCaptureBinding
 import com.rex.transactions.overlay.OverlayService
 import com.rex.transactions.utils.PermissionStateManager
+import com.google.android.material.datepicker.MaterialDatePicker
+import com.rex.transactions.domain.entities.CaptureConditions
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 
@@ -147,27 +155,101 @@ class CaptureFragment : Fragment() {
             // Stop capture
             stopCapture()
         } else {
-            // Check permissions
-            when {
-                !OverlayService.checkOverlayPermission(requireContext()) -> {
-                    requestOverlayPermission()
+            // Show conditions dialog instead of starting directly
+            showCaptureConditionsDialog()
+        }
+    }
+    
+    private fun showCaptureConditionsDialog() {
+        val dialogView = LayoutInflater.from(requireContext())
+            .inflate(R.layout.dialog_capture_conditions, null)
+
+        val selectPeriodButton = dialogView.findViewById<View>(R.id.select_period_button)
+        val selectedPeriodText = dialogView.findViewById<TextView>(R.id.selected_period_text)
+        val phoneInput = dialogView.findViewById<EditText>(R.id.search_phone_input)
+        val nameInput = dialogView.findViewById<EditText>(R.id.search_name_input)
+
+        var selectedStartDate: LocalDate? = null
+        var selectedEndDate: LocalDate? = null
+
+        selectPeriodButton.setOnClickListener {
+            val datePicker = MaterialDatePicker.Builder.dateRangePicker()
+                .setTitleText("Selectionnez la periode")
+                .build()
+
+            datePicker.addOnPositiveButtonClickListener { selection ->
+                selectedStartDate = Instant.ofEpochMilli(selection.first)
+                    .atZone(ZoneId.of("UTC"))
+                    .toLocalDate()
+                selectedEndDate = Instant.ofEpochMilli(selection.second)
+                    .atZone(ZoneId.of("UTC"))
+                    .toLocalDate()
+
+                val formatter = DateTimeFormatter.ofPattern("dd/MM/yyyy")
+                selectedPeriodText.text = "${selectedStartDate!!.format(formatter)} - ${selectedEndDate!!.format(formatter)}"
+                selectedPeriodText.visibility = View.VISIBLE
+            }
+
+            datePicker.show(requireActivity().supportFragmentManager, "DATE_RANGE_PICKER")
+        }
+
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle("Conditions de capture")
+            .setView(dialogView)
+            .setPositiveButton("Lancer") { _, _ ->
+                val phone = phoneInput.text?.toString()?.trim()
+                val name = nameInput.text?.toString()?.trim()
+
+                // Validation telephone : exactement 9 chiffres si fourni
+                if (!phone.isNullOrBlank() && !phone.matches(Regex("^\\d{9}$"))) {
+                    Toast.makeText(context, "Le telephone doit contenir exactement 9 chiffres", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
                 }
-                !isAccessibilityServiceEnabled() -> {
-                    requestAccessibilityPermission()
+
+                val hasAnyCondition = selectedStartDate != null || selectedEndDate != null
+                    || !phone.isNullOrBlank() || !name.isNullOrBlank()
+
+                val conditions = if (hasAnyCondition) {
+                    CaptureConditions(
+                        startDate = selectedStartDate,
+                        endDate = selectedEndDate,
+                        searchPhoneNumber = phone?.takeIf { it.isNotBlank() },
+                        searchRecipientName = name?.takeIf { it.isNotBlank() }
+                    )
+                } else {
+                    null
                 }
-                else -> {
-                    startCapture()
-                }
+
+                startCaptureWithConditions(conditions)
+            }
+            .setNegativeButton("Annuler", null)
+            .show()
+    }
+    
+    private fun startCaptureWithConditions(conditions: CaptureConditions?) {
+        // Check permissions before starting
+        when {
+            !OverlayService.checkOverlayPermission(requireContext()) -> {
+                requestOverlayPermission()
+            }
+            !isAccessibilityServiceEnabled() -> {
+                requestAccessibilityPermission()
+            }
+            else -> {
+                startCapture(conditions)
             }
         }
     }
     
-    private fun startCapture() {
+    private fun startCapture(conditions: CaptureConditions? = null) {
         // Start overlay service
-        OverlayService.startService(requireContext())
+        OverlayService.startService(requireContext(), conditions)
         
         // Update UI
         Toast.makeText(context, "Capture started", Toast.LENGTH_SHORT).show()
+        
+        // Return to home so user can switch apps
+        requireActivity().moveTaskToBack(true)
     }
     
     private fun stopCapture() {

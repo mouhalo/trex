@@ -18,8 +18,11 @@ import com.rex.transactions.presentation.common.BaseFragment
 import com.rex.transactions.presentation.ui.home.adapter.RecentTransactionsAdapter
 import com.rex.transactions.utils.PermissionUtils
 import dagger.hilt.android.AndroidEntryPoint
+import com.google.android.material.datepicker.MaterialDatePicker
 import pub.devrel.easypermissions.AppSettingsDialog
 import pub.devrel.easypermissions.EasyPermissions
+import java.time.Instant
+import java.time.ZoneId
 
 /**
  * Home Fragment - Main screen of the application
@@ -68,7 +71,7 @@ class HomeFragment : BaseFragment<FragmentHomeBinding, HomeViewModel>(),
     private fun setupClickListeners() {
         binding.apply {
             btnStartCapture.setOnClickListener {
-                viewModel.onStartCaptureClicked()
+                showCaptureConditionsDialog()
             }
             
             btnScanSms.setOnClickListener {
@@ -148,6 +151,66 @@ class HomeFragment : BaseFragment<FragmentHomeBinding, HomeViewModel>(),
         progressLogBuilder.clear()
     }
     
+    /** Affiche la boîte de dialogue pour définir les conditions avant la capture */
+    private fun showCaptureConditionsDialog() {
+        if (!viewModel.uiState.value.hasApiKey) {
+            showMessage("Veuillez configurer votre clé API OpenAI dans les paramètres")
+            return
+        }
+
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle("Définir une Période ? (Optionnel)")
+            .setMessage("Voulez-vous capturer toutes les transactions visibles, ou cibler une période (Dates de début et fin) ?")
+            .setPositiveButton("Choisir Période") { _, _ ->
+                showDateRangePicker()
+            }
+            .setNegativeButton("Capture Totale") { _, _ ->
+                // Démarrer sans conditions (null)
+                startCaptureWithConditions(null)
+            }
+            .setNeutralButton("Annuler", null)
+            .show()
+    }
+
+    private fun showDateRangePicker() {
+        val datePicker = MaterialDatePicker.Builder.dateRangePicker()
+            .setTitleText("Sélectionnez la période")
+            .build()
+
+        datePicker.addOnPositiveButtonClickListener { selection ->
+            // Convertir de Long (timestamp) à LocalDate en utilisant UTC car le DatePicker retourne minuit UTC
+            val startDate = Instant.ofEpochMilli(selection.first)
+                .atZone(ZoneId.of("UTC"))
+                .toLocalDate()
+            val endDate = Instant.ofEpochMilli(selection.second)
+                .atZone(ZoneId.of("UTC"))
+                .toLocalDate()
+
+            val conditions = com.rex.transactions.domain.entities.CaptureConditions(
+                startDate = startDate,
+                endDate = endDate
+            )
+            startCaptureWithConditions(conditions)
+        }
+        
+        datePicker.show(requireActivity().supportFragmentManager, "DATE_RANGE_PICKER")
+    }
+
+    private fun startCaptureWithConditions(conditions: com.rex.transactions.domain.entities.CaptureConditions?) {
+        // Redirection vers le service de capture
+        if (com.rex.transactions.overlay.OverlayService.checkOverlayPermission(requireContext())) {
+            com.rex.transactions.overlay.OverlayService.startService(requireContext(), conditions)
+            requireActivity().moveTaskToBack(true)
+        } else {
+            // Demander permission
+            startActivity(android.content.Intent(
+                android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                android.net.Uri.parse("package:${requireContext().packageName}")
+            ))
+            showMessage("Autorisez la superposition, puis réessayez.")
+        }
+    }
+    
     override fun observeStates() {
         viewModel.uiState.observe { uiState ->
             // Afficher / mettre à jour la jauge de progression si scan en cours
@@ -202,13 +265,12 @@ class HomeFragment : BaseFragment<FragmentHomeBinding, HomeViewModel>(),
                 btnStartCapture.text = "Configurer API OpenAI"
             }
             
-            // Handle navigation
+            // Handle navigation (kept for backward compatibility with settings API key etc)
             if (uiState.shouldNavigateToCapture) {
                 if (uiState.hasApiKey) {
-                    // Navigate to capture screen when implemented
-                    showMessage("Écran Capture sera implémenté prochainement")
+                    // This was used to show "Écran Capture sera implémenté prochainement"
+                    // But now we start the service directly from the fragment Dialog
                 } else {
-                    // Navigate to settings screen when implemented
                     showMessage("Veuillez configurer votre clé API OpenAI dans les paramètres")
                 }
                 viewModel.onNavigationHandled()

@@ -229,6 +229,54 @@ class AutomationAccessibilityService : AccessibilityService() {
     }
     
     /**
+     * Find elements by class name
+     */
+    fun findElementsByClassName(className: String): List<AccessibilityNodeInfo> {
+        return try {
+            val rootNode = rootInActiveWindow ?: return emptyList()
+            findNodesByClassName(rootNode, className)
+        } catch (e: Exception) {
+            logError("Error in findElementsByClassName: ${e.message}")
+            emptyList()
+        }
+    }
+
+    /**
+     * Recursively find nodes by class name
+     */
+    private fun findNodesByClassName(node: AccessibilityNodeInfo, className: String): List<AccessibilityNodeInfo> {
+        val results = mutableListOf<AccessibilityNodeInfo>()
+        try {
+            if (node.className?.toString() == className) {
+                results.add(node)
+            }
+            for (i in 0 until node.childCount) {
+                val child = node.getChild(i)
+                if (child != null) {
+                    results.addAll(findNodesByClassName(child, className))
+                }
+            }
+        } catch (e: Exception) {
+            logError("Error in findNodesByClassName: ${e.message}")
+        }
+        return results
+    }
+
+    /**
+     * Set text on a node using ACTION_SET_TEXT
+     */
+    fun setNodeText(node: AccessibilityNodeInfo, text: String): Boolean {
+        return try {
+            val arguments = android.os.Bundle()
+            arguments.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
+            node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, arguments)
+        } catch (e: Exception) {
+            logError("Error in setNodeText: ${e.message}")
+            false
+        }
+    }
+
+    /**
      * Recursively find nodes by ID
      */
     private fun findNodesById(node: AccessibilityNodeInfo, resourceId: String): List<AccessibilityNodeInfo> {

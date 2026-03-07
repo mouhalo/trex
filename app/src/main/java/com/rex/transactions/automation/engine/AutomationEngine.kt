@@ -113,13 +113,16 @@ class AutomationEngine @Inject constructor(
             SelectorStrategy.TEXT_CONTAINS -> {
                 service.findElementsByText(value).firstOrNull()
             }
+            SelectorStrategy.CLASS_NAME -> {
+                service.findElementsByClassName(value).firstOrNull()
+            }
             else -> {
                 Timber.w("Unsupported selector strategy: $strategy")
                 null
             }
         }
     }
-    
+
     /**
      * Find multiple UI elements
      */
@@ -128,7 +131,7 @@ class AutomationEngine @Inject constructor(
         value: String
     ): List<AccessibilityNodeInfo> {
         val service = accessibilityService ?: return emptyList()
-        
+
         return when (strategy) {
             SelectorStrategy.RESOURCE_ID -> {
                 service.findElementsById(value)
@@ -136,10 +139,26 @@ class AutomationEngine @Inject constructor(
             SelectorStrategy.TEXT, SelectorStrategy.TEXT_CONTAINS -> {
                 service.findElementsByText(value)
             }
+            SelectorStrategy.CLASS_NAME -> {
+                service.findElementsByClassName(value)
+            }
             else -> {
                 Timber.w("Unsupported selector strategy: $strategy")
                 emptyList()
             }
+        }
+    }
+
+    /**
+     * Set text on an element
+     */
+    suspend fun setElementText(element: AccessibilityNodeInfo, text: String): Boolean {
+        return try {
+            val service = accessibilityService ?: return false
+            service.setNodeText(element, text)
+        } catch (e: Exception) {
+            Timber.e(e, "Failed to set element text")
+            false
         }
     }
     

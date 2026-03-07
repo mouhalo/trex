@@ -45,6 +45,13 @@ class OverlayManager @Inject constructor(
     private val _errorMessage = MutableStateFlow<String?>(null)
     val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
     
+    private val _captureConditions = MutableStateFlow<com.rex.transactions.domain.entities.CaptureConditions?>(null)
+    val captureConditions: StateFlow<com.rex.transactions.domain.entities.CaptureConditions?> = _captureConditions.asStateFlow()
+    
+    // Emis quand une capture CIBLÉE se termine naturellement (retour IDLE)
+    private val _targetedCaptureComplete = MutableSharedFlow<Int>(replay = 0)
+    val targetedCaptureComplete = _targetedCaptureComplete.asSharedFlow()
+    
     init {
         observeCaptureManager()
     }
@@ -54,12 +61,26 @@ class OverlayManager @Inject constructor(
      */
     private fun observeCaptureManager() {
         scope.launch {
+            var wasCapturing = false
             captureManager.captureState.collect { state ->
                 _captureState.value = state
-                if (state == CaptureState.CAPTURING) {
-                    startAutoPauseTimer()
-                } else {
-                    stopAutoPauseTimer()
+                when (state) {
+                    CaptureState.CAPTURING -> {
+                        wasCapturing = true
+                        startAutoPauseTimer()
+                    }
+                    CaptureState.IDLE -> {
+                        stopAutoPauseTimer()
+                        // Si on vient de CAPTURING et qu'une condition de période était active
+                        // => la capture ciblée s'est terminée naturellement (atteinte de la borne)
+                        if (wasCapturing && _captureConditions.value?.hasConditions == true) {
+                            val count = _transactionCount.value
+                            Timber.d("Capture ciblée terminée : $count transactions sauvegardées")
+                            _targetedCaptureComplete.emit(count)
+                        }
+                        wasCapturing = false
+                    }
+                    else -> stopAutoPauseTimer()
                 }
             }
         }
@@ -162,6 +183,14 @@ class OverlayManager @Inject constructor(
             captureManager.stopCapture()
             _transactionCount.value = 0
         }
+    }
+    
+    /**
+     * Set optional capture conditions (e.g. date range)
+     */
+    fun setCaptureConditions(conditions: com.rex.transactions.domain.entities.CaptureConditions?) {
+        _captureConditions.value = conditions
+        captureManager.setCaptureConditions(conditions)
     }
     
     /**

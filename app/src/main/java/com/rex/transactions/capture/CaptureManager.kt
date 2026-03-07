@@ -66,6 +66,16 @@ class CaptureManager(
     
     private var isPaused = false
     
+    // Conditions de capture spécifiques transmises avant le démarrage
+    private var captureConditions: com.rex.transactions.domain.entities.CaptureConditions? = null
+    
+    /**
+     * Définit les conditions de capture (ex: par période).
+     */
+    fun setCaptureConditions(conditions: com.rex.transactions.domain.entities.CaptureConditions?) {
+        this.captureConditions = conditions
+    }
+    
     /**
      * Start the capture process
      */
@@ -245,6 +255,13 @@ class CaptureManager(
             Timber.w("No extractor found for wallet: ${wallet.name}")
             return
         }
+        
+        // Transmission des conditions à l'extracteur s'il le supporte
+        // Actuellement, seul WaveExtractor sera mis à jour pour les gérer via une nouvelle méthode ou paramètre
+        if (extractor is com.rex.transactions.automation.extractors.WaveExtractor && captureConditions != null) {
+            extractor.setCaptureConditions(captureConditions)
+        }
+        
         Timber.d("Extractor found for ${wallet.name}, proceeding with Vision capture")
 
         val settings = settingsRepository.getSettings().firstOrNull()
@@ -303,6 +320,26 @@ class CaptureManager(
                         try {
                             val extracted = conformityChecker.toExtractedData(visionTx)
                             val entity = mapToTransaction(extracted, wallet.name)
+                            
+                            // Double-check de sécurité avec la date finale de la transaction (après parsing du modal)
+                            if (captureConditions != null && captureConditions!!.hasConditions) {
+                                try {
+                                    val txDateTime = java.time.LocalDateTime.parse(entity.date, java.time.format.DateTimeFormatter.ISO_LOCAL_DATE_TIME)
+                                    val txLocalDate = txDateTime.toLocalDate()
+                                    
+                                    if (captureConditions!!.startDate != null && txLocalDate.isBefore(captureConditions!!.startDate)) {
+                                        Timber.d("Transaction hors période (trop ancienne), ignorée: $txLocalDate")
+                                        return@forEach
+                                    }
+                                    if (captureConditions!!.endDate != null && txLocalDate.isAfter(captureConditions!!.endDate)) {
+                                        Timber.d("Transaction hors période (trop récente), ignorée: $txLocalDate")
+                                        return@forEach
+                                    }
+                                } catch (e: Exception) {
+                                    Timber.e(e, "Impossible de vérifier la condition de période pour la date: ${entity.date}")
+                                }
+                            }
+
                             transactionRepository.addTransaction(entity.toDomain())
 
                             captureHistoryDao.insert(CaptureHistoryEntity(
@@ -321,7 +358,7 @@ class CaptureManager(
                             _transactionCount.value++
                             _lastSavedInfo.value = TransactionInfo(
                                 visionTx.amount.toString(),
-                                visionTx.date ?: ""
+                                entity.date.take(16) // date corrigée (ISO tronqué à YYYY-MM-DDTHH:mm)
                             )
                             visionTx.date?.let { allDates.add(it) }
                         } catch (e: Exception) {
@@ -403,7 +440,7 @@ class CaptureManager(
         try {
             // First try custom Wave app dates (e.g. "4 févr. 2026 10:09 PM")
             var normalized = dateStr.lowercase(java.util.Locale.ROOT)
-            
+
             val frenchMonths = mapOf(
                 "janv." to "01", "janvier" to "01",
                 "févr." to "02", "février" to "02", "fevr." to "02", "fevrier" to "02",
@@ -418,7 +455,7 @@ class CaptureManager(
                 "nov." to "11", "novembre" to "11",
                 "déc." to "12", "décembre" to "12", "dec." to "12", "decembre" to "12"
             )
-            
+
             var matchedMonth = false
             for ((key, value) in frenchMonths) {
                 if (normalized.contains(key)) {
@@ -427,25 +464,25 @@ class CaptureManager(
                     break
                 }
             }
-            
+
             if (matchedMonth) {
                 normalized = normalized.replace("p.m.", "PM").replace("a.m.", "AM")
                                        .replace("pm", "PM").replace("am", "AM")
-                
+
                 normalized = normalized.replace(Regex("\\s+"), " ").trim()
-                
+
                 val customFormats = listOf(
                     "d MM yyyy h:mm a",
                     "dd MM yyyy h:mm a",
                     "d MM yyyy HH:mm",
                     "dd MM yyyy HH:mm"
                 )
-                
+
                 for (format in customFormats) {
                     try {
                         val formatter = java.time.format.DateTimeFormatter.ofPattern(format, java.util.Locale.US)
                         val dateTime = java.time.LocalDateTime.parse(normalized, formatter)
-                        return dateTime.format(java.time.format.DateTimeFormatter.ISO_LOCAL_DATE_TIME)
+                        return correctYear(dateTime).format(java.time.format.DateTimeFormatter.ISO_LOCAL_DATE_TIME)
                     } catch (e: Exception) {
                         // ignore and try next
                     }
@@ -454,7 +491,7 @@ class CaptureManager(
         } catch (e: Exception) {
             Timber.e(e, "Error parsing normalized French date from Wave")
         }
-        
+
         // General formats fallback
         val formats = listOf(
             "yyyy-MM-dd HH:mm:ss",
@@ -465,23 +502,50 @@ class CaptureManager(
             "d MMM yyyy h:mm a",
             "dd/MM/yyyy h:mm a"
         )
-        
+
         val fallbackDateStr = dateStr.replace("p.m.", "PM").replace("a.m.", "AM")
                                      .replace("pm", "PM").replace("am", "AM")
-        
+
         for (format in formats) {
             try {
                 val formatter = java.time.format.DateTimeFormatter.ofPattern(format, java.util.Locale.US)
                 val dateTime = java.time.LocalDateTime.parse(fallbackDateStr, formatter)
-                return dateTime.format(java.time.format.DateTimeFormatter.ISO_LOCAL_DATE_TIME)
+                return correctYear(dateTime).format(java.time.format.DateTimeFormatter.ISO_LOCAL_DATE_TIME)
             } catch (e: Exception) {
                 // Try next format
             }
         }
-        
+
         Timber.w("Failed to parse date '$dateStr', falling back to current time")
         // If no format matches, return current time
         return java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ISO_LOCAL_DATE_TIME)
+    }
+
+    /**
+     * Corrige l'année si GPT-4o Vision a halluciné une année aberrante.
+     * Les transactions Wave ne peuvent pas être plus vieilles que 2 ans
+     * ni dans le futur par rapport à l'année courante.
+     */
+    private fun correctYear(dateTime: java.time.LocalDateTime): java.time.LocalDateTime {
+        val currentYear = java.time.Year.now().value
+        val txYear = dateTime.year
+
+        // Année acceptable : entre currentYear-2 et currentYear
+        if (txYear in (currentYear - 2)..currentYear) {
+            return dateTime
+        }
+
+        // Année aberrante : garder mois/jour/heure, remplacer l'année
+        // Heuristique : si le mois/jour serait dans le futur avec currentYear, utiliser currentYear-1
+        val correctedWithCurrentYear = dateTime.withYear(currentYear)
+        val correctedYear = if (correctedWithCurrentYear.isAfter(java.time.LocalDateTime.now())) {
+            currentYear - 1
+        } else {
+            currentYear
+        }
+
+        Timber.w("Date année aberrante corrigée: $txYear -> $correctedYear (date originale: $dateTime)")
+        return dateTime.withYear(correctedYear)
     }
     
     /**

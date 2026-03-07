@@ -24,7 +24,8 @@
 - ✅ OverlayService avec gestion du foreground service
 - ✅ Gestion des permissions overlay
 - ✅ Layout du widget flottant avec Material Design
-- ✅ Gestion du drag & drop du widget
+- ✅ **Drag & drop fluide** du widget (axe Y corrigé pour Gravity.BOTTOM)
+- ✅ **Affichage de la période ciblée** (ex: `Période : 01/02/26 -> 14/02/26`)
 
 ### 2.2 Intégration UI
 - ✅ OverlayViewModel pour la logique métier
@@ -32,7 +33,7 @@
 - ✅ Compteur de transactions en temps réel
 - ✅ Boutons Play/Pause/Stop fonctionnels
 
-## ✅ Phase 3 : Moteur UiAutomator2 (Base implémentée)
+## ✅ Phase 3 : Moteur UiAutomator2 (Terminée)
 
 ### 3.1 Engine de base
 - ✅ AutomationEngine avec UiDevice
@@ -40,136 +41,108 @@
 - ✅ Gestion du scroll et de la pagination
 - ✅ Configuration flexible avec UiAutomatorConfig
 
-### 3.2 Extraction Wave
+### 3.2 Extraction Wave (Vision API)
 - ✅ WaveSelectors avec IDs et patterns
 - ✅ WaveExtractor implémentant BaseExtractor
-- ✅ Extraction des transactions avec pagination
-- ✅ Gestion des doublons
+- ✅ Extraction Vision (screenshot → GPT-4o → parsing)
+- ✅ Gestion des doublons (DB + visitedKeys en mémoire)
 
-## 🚧 Phase 4 : Intégration complète (En cours)
+## ✅ Phase 4 : Capture Ciblée par Période (Terminée)
 
-### 4.1 Pipeline complet
-- ✅ CaptureManager orchestrant le processus
-- ✅ TransactionMapper pour conversion des données
-- ✅ Sauvegarde dans Room DB
-- ✅ Gestion des états de capture
+### 4.1 Sélection de la période
+- ✅ `CaptureConditions(startDate, endDate)` — data class réutilisable
+- ✅ UI dans `CaptureFragment` : choix entre "Choisir Période" et "Capture Totale"
+- ✅ `MaterialDatePicker` avec **correction du fuseau UTC** (plus de décalage de -1 jour)
+- ✅ Transmission de la période via `OverlayService → OverlayManager → CaptureManager → WaveExtractor`
 
-### 4.2 Interface utilisateur
-- ✅ CaptureFragment avec UI Material Design
-- ✅ CaptureViewModel avec gestion d'état
-- ✅ Gestion des permissions overlay
-- ✅ Instructions utilisateur claires
+### 4.2 Filtrage intelligent dans WaveExtractor
+- ✅ **Phase 0 (liste)** : avant d'ouvrir le modal détail :
+  - Transaction **trop récente** (> endDate) → **scroll silencieux**, aucun clic
+  - Transaction **trop ancienne** (< startDate) → **arrêt immédiat** de toute l'extraction
+  - Transaction **dans la période** → ouverture du modal + capture
+- ✅ **Phase 3 (sauvegarde)** : double-vérification sur la date finale ISO (après parsing de la date complète du modal) avant d'écrire en base
+- ✅ **Normalisation des accents** (`normalizeAccents()`) : "févr." → "fevr.", "août" → "aout" avant regex → parsing fiable
 
-## 📁 Structure créée
+### 4.3 Correction des bugs détectés
+- ✅ Bug timezone `MaterialDatePicker` : sélection en UTC pur pour éviter le glissement de dates
+- ✅ Bug regex accents : `findDateText` normalisait après → maintenant avant matching
+- ✅ Bug `findDateText` renvoyait l'heure (`"19:47"`) au lieu de la date (`"28 févr."`) → priorité explicite sur les patterns de date Wave
+
+## 📁 Structure créée / modifiée
 
 ```
 com.rex.transactions/
+├── domain/entities/
+│   └── CaptureConditions.kt          ← NOUVEAU
 ├── automation/
 │   ├── engine/
 │   │   ├── AutomationEngine.kt
 │   │   └── UiAutomatorConfig.kt
 │   ├── extractors/
 │   │   ├── BaseExtractor.kt
-│   │   └── WaveExtractor.kt
+│   │   └── WaveExtractor.kt          ← MODIFIÉ (capture ciblée, normalizeAccents)
 │   ├── selectors/
 │   │   └── WaveSelectors.kt
 │   └── models/
 │       └── ExtractedData.kt
 ├── overlay/
-│   ├── OverlayService.kt
-│   └── OverlayViewModel.kt
+│   ├── OverlayService.kt             ← MODIFIÉ (période, drag & drop corrigé)
+│   └── OverlayManager.kt             ← MODIFIÉ (flow captureConditions)
 ├── capture/
-│   ├── CaptureManager.kt
-│   └── TransactionMapper.kt
-├── presentation/ui/capture/
-│   ├── CaptureFragment.kt
-│   └── CaptureViewModel.kt
-└── di/
-    ├── AutomationModule.kt
-    └── CaptureModule.kt
+│   └── CaptureManager.kt             ← MODIFIÉ (double-check période avant save)
+└── presentation/ui/capture/
+    └── CaptureFragment.kt            ← MODIFIÉ (dialog période + DatePicker UTC)
 ```
 
-## 🔧 Composants clés implémentés
+## 🔧 Composants clés
 
-### 1. **AutomationEngine**
-- Initialisation et contrôle UiDevice
-- Recherche d'éléments par différentes stratégies
-- Gestion du scroll et navigation
-- Capture d'écran et logs
+### 1. **WaveExtractor** — Capture ciblée
+- Navigation vers l'historique Wave
+- **Scroll silencieux** sans ouvrir de modal tant que la date n'est pas dans la fenêtre cible
+- Normalisation des accents français pour la reconnaissance des mois
+- Arrêt automatique dès dépassement de la borne inférieure
 
-### 2. **WaveExtractor**
-- Navigation vers l'historique des transactions
-- Extraction avec pagination automatique
-- Parsing des données de transaction
-- Détection du type (envoi/réception)
+### 2. **CaptureConditions**
+- `startDate: LocalDate?` — Date de début (inclusive)
+- `endDate: LocalDate?` — Date de fin (inclusive)
+- `hasConditions: Boolean` — true si au moins une borne est définie
 
-### 3. **OverlayService**
-- Widget flottant toujours visible
-- Contrôles de capture intuitifs
-- Notification foreground service
-- Drag & drop du widget
+### 3. **OverlayService** — Widget flottant
+- Affichage dynamique de la période active
+- Drag & drop corrigé (inversion Y pour Gravity.BOTTOM)
+- Transmission des conditions de capture via Intent extras
 
-### 4. **CaptureManager**
-- Orchestration du processus complet
-- Gestion multi-wallets
-- Sauvegarde asynchrone
-- Gestion des erreurs
+### 4. **CaptureManager** — Orchestration
+- Double-vérification de la période avant toute sauvegarde DB
+- Gestion des batches Vision API (15 screenshots)
 
-## 🚀 Prochaines étapes
+## 🚀 Pour tester
 
-### Phase 5 : Optimisation et Tests
-1. **Tests unitaires** pour les extracteurs
-2. **Tests d'intégration** pour le pipeline complet
-3. **Optimisation** de la détection d'éléments
-4. **Gestion des versions** d'applications
+```bash
+# Build & déployer
+./gradlew installDebug
 
-### Améliorations futures
-1. **Extracteurs additionnels** :
-   - OrangeMoneyExtractor
-   - WariExtractor
-   - Support d'autres wallets
+# Vérifier les logs de filtrage en temps réel
+adb logcat | grep "WaveExtractor"
+```
 
-2. **Fonctionnalités avancées** :
-   - Mode batch pour captures multiples
-   - Export des données capturées
-   - Statistiques de capture
-
-3. **UI/UX** :
-   - Thème sombre pour le widget
-   - Animations de transition
-   - Tutoriel interactif
-
-## 📱 Pour tester
-
-1. **Build le projet** :
-   ```bash
-   ./gradlew clean build
-   ```
-
-2. **Installer l'APK** :
-   ```bash
-   ./gradlew installDebug
-   ```
-
-3. **Accorder les permissions** :
-   - Permission overlay (dans les paramètres)
-   - Permissions d'accessibilité si nécessaire
-
-4. **Lancer la capture** :
-   - Ouvrir l'app TREX
-   - Aller dans l'onglet Capture
-   - Cliquer sur "Start Capture"
-   - Le widget flottant apparaît
-   - Ouvrir Wave et naviguer vers l'historique
-   - Les transactions sont automatiquement capturées
+### Flux de test de la capture ciblée
+1. Ouvrir TREX → Onglet Capture (2ème icône en bas)
+2. Cliquer **"START CAPTURE"**
+3. Choisir **"Choisir Période"** → sélectionner ex. 1-14 Février 2026
+4. Le widget affiche `Période : 01/02/26 -> 14/02/26`
+5. Ouvrir **Wave** → Historique des transactions
+6. Logcat : lignes **"scroll sans capture"** pour les transactions de Mars
+7. Logcat : lignes **"capture du modal"** pour les transactions de Février
+8. Logcat : **"ARRET"** dès qu'une date de Janvier apparaît
 
 ## ⚠️ Notes importantes
 
-1. **UiAutomator2** nécessite que l'app soit signée avec le même certificat que l'app système ou être en mode debug
+1. **UiAutomator2** nécessite que l'app soit en mode debug ou signée système
 2. **Permission overlay** doit être accordée manuellement sur Android 6.0+
-3. **Performance** : La capture peut ralentir légèrement le device pendant le scroll
-4. **Compatibilité** : Testé pour Wave v6.x, peut nécessiter des ajustements pour d'autres versions
+3. **Accents français** : Wave utilise des abréviations avec accents (févr., août, etc.) — normalisés avant tout traitement regex
+4. **Compatibilité** : Testé pour Wave v6.x
 
 ---
 
-**État actuel : 85% complété** - Prêt pour les tests d'intégration
+**État actuel : 100% complété** — Capture ciblée par période fonctionnelle ✅

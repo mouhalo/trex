@@ -41,6 +41,7 @@ class OverlayService : Service() {
     
     // UI elements
     private lateinit var statusText: TextView
+    private lateinit var periodText: TextView
     private lateinit var transactionCount: TextView
     private lateinit var linesReadCount: TextView
     private lateinit var lastReadInfo: TextView
@@ -48,8 +49,10 @@ class OverlayService : Service() {
     private lateinit var playPauseButton: ImageButton
     private lateinit var stopButton: ImageButton
     private lateinit var minimizeButton: ImageButton
+    private lateinit var searchFilterText: TextView
     
     // Drag handling
+    private var isDragging = false
     private var initialX = 0
     private var initialY = 0
     private var initialTouchX = 0f
@@ -67,8 +70,14 @@ class OverlayService : Service() {
             }
         }
         
-        fun startService(context: Context) {
+        fun startService(context: Context, conditions: com.rex.transactions.domain.entities.CaptureConditions? = null) {
             val intent = Intent(context, OverlayService::class.java)
+            if (conditions != null) {
+                conditions.startDate?.let { intent.putExtra("START_DATE", it.toString()) }
+                conditions.endDate?.let { intent.putExtra("END_DATE", it.toString()) }
+                conditions.searchPhoneNumber?.let { intent.putExtra("SEARCH_PHONE", it) }
+                conditions.searchRecipientName?.let { intent.putExtra("SEARCH_NAME", it) }
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(intent)
             } else {
@@ -115,6 +124,27 @@ class OverlayService : Service() {
     
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         Timber.d("OverlayService started")
+        
+        // Lire les conditions de capture optionnelles (période + filtre recherche)
+        val startDateStr = intent?.getStringExtra("START_DATE")
+        val endDateStr = intent?.getStringExtra("END_DATE")
+        val searchPhone = intent?.getStringExtra("SEARCH_PHONE")
+        val searchName = intent?.getStringExtra("SEARCH_NAME")
+
+        if (startDateStr != null || endDateStr != null || searchPhone != null || searchName != null) {
+            try {
+                val startDate = startDateStr?.let { java.time.LocalDate.parse(it) }
+                val endDate = endDateStr?.let { java.time.LocalDate.parse(it) }
+                val conditions = com.rex.transactions.domain.entities.CaptureConditions(
+                    startDate, endDate, searchPhone, searchName
+                )
+                Timber.d("Conditions reçues : $conditions")
+                overlayManager.setCaptureConditions(conditions)
+            } catch (e: Exception) {
+                Timber.e(e, "Erreur parse des conditions de capture")
+            }
+        }
+        
         return START_STICKY
     }
     
@@ -252,6 +282,36 @@ class OverlayService : Service() {
                 }
             }
         }
+        
+        serviceScope.launch {
+            overlayManager.captureConditions.collect { conditions ->
+                updatePeriodInfo(conditions)
+            }
+        }
+        
+        serviceScope.launch {
+            overlayManager.targetedCaptureComplete.collect { finalCount ->
+                Timber.d("Targeted capture complete -> closing overlay and opening app")
+                
+                // Show a confirmation Toast
+                withContext(Dispatchers.Main) {
+                    android.widget.Toast.makeText(
+                        applicationContext,
+                        "Capture terminée ! $finalCount transactions sauvegardées.",
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                }
+                
+                // Launch TREX main activity
+                val intent = Intent(applicationContext, com.rex.transactions.presentation.ui.main.MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                }
+                startActivity(intent)
+                
+                // Stop the overlay service
+                stopSelf()
+            }
+        }
     }
     
     /**
@@ -259,6 +319,7 @@ class OverlayService : Service() {
      */
     private fun setupUI() {
         val status = overlayView.findViewById<TextView>(R.id.status_text)
+        val period = overlayView.findViewById<TextView>(R.id.period_text)
         val count = overlayView.findViewById<TextView>(R.id.transaction_count)
         val linesCount = overlayView.findViewById<TextView>(R.id.lines_read_count)
         val lastRead = overlayView.findViewById<TextView>(R.id.last_read_info)
@@ -266,14 +327,16 @@ class OverlayService : Service() {
         val playPause = overlayView.findViewById<ImageButton>(R.id.play_pause_button)
         val stop = overlayView.findViewById<ImageButton>(R.id.stop_button)
         val minimize = overlayView.findViewById<ImageButton>(R.id.minimize_button)
+        val searchFilter = overlayView.findViewById<TextView>(R.id.search_filter_text)
 
         // Vérifier que tous les éléments UI existent
-        if (status == null || count == null || linesCount == null || lastRead == null || lastSaved == null || playPause == null || stop == null || minimize == null) {
+        if (status == null || period == null || count == null || linesCount == null || lastRead == null || lastSaved == null || playPause == null || stop == null || minimize == null || searchFilter == null) {
             Timber.e("Failed to find overlay UI elements")
             throw IllegalStateException("Overlay UI elements not found")
         }
 
         statusText = status
+        periodText = period
         transactionCount = count
         linesReadCount = linesCount
         lastReadInfo = lastRead
@@ -281,6 +344,7 @@ class OverlayService : Service() {
         playPauseButton = playPause
         stopButton = stop
         minimizeButton = minimize
+        searchFilterText = searchFilter
 
         // Set click listeners
         playPauseButton.setOnClickListener {
@@ -313,12 +377,30 @@ class OverlayService : Service() {
                     initialY = params.y
                     initialTouchX = event.rawX
                     initialTouchY = event.rawY
+                    isDragging = false
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    params.x = initialX + (event.rawX - initialTouchX).toInt()
-                    params.y = initialY + (event.rawY - initialTouchY).toInt()
-                    windowManager.updateViewLayout(overlayView, params)
+                    val deltaX = (event.rawX - initialTouchX).toInt()
+                    val deltaY = (event.rawY - initialTouchY).toInt()
+                    
+                    if (kotlin.math.abs(deltaX) > 10 || kotlin.math.abs(deltaY) > 10) {
+                        isDragging = true
+                    }
+                    
+                    if (isDragging) {
+                        params.x = initialX + deltaX
+                        // Gravity.BOTTOM : params.y est la distance depuis le bas.
+                        // Quand on glisse vers le bas (deltaY positif), la distance doit diminuer.
+                        params.y = initialY - deltaY
+                        windowManager.updateViewLayout(overlayView, params)
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (!isDragging) {
+                        overlayView.performClick()
+                    }
                     true
                 }
                 else -> false
@@ -409,6 +491,36 @@ class OverlayService : Service() {
             lastSavedInfo.visibility = View.VISIBLE
         } else {
             lastSavedInfo.visibility = View.GONE
+        }
+    }
+
+    /**
+     * Update period info text
+     */
+    private fun updatePeriodInfo(conditions: com.rex.transactions.domain.entities.CaptureConditions?) {
+        if (!::periodText.isInitialized) return
+        if (conditions != null && conditions.hasConditions) {
+            // Période
+            if (conditions.startDate != null || conditions.endDate != null) {
+                val formatter = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yy")
+                val startStr = conditions.startDate?.format(formatter) ?: "?"
+                val endStr = conditions.endDate?.format(formatter) ?: "?"
+                periodText.text = "Période : $startStr -> $endStr"
+                periodText.visibility = View.VISIBLE
+            } else {
+                periodText.visibility = View.GONE
+            }
+            // Filtre recherche
+            if (::searchFilterText.isInitialized && conditions.hasSearchFilter) {
+                val filterLabel = if (!conditions.searchPhoneNumber.isNullOrBlank()) "Tel" else "Nom"
+                searchFilterText.text = "Filtre $filterLabel : ${conditions.searchQuery}"
+                searchFilterText.visibility = View.VISIBLE
+            }
+        } else {
+            periodText.visibility = View.GONE
+            if (::searchFilterText.isInitialized) {
+                searchFilterText.visibility = View.GONE
+            }
         }
     }
 

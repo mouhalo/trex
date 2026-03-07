@@ -45,6 +45,9 @@ object WaveSelectors {
     // Scroll indicators
     const val RECYCLER_VIEW = "androidx.recyclerview.widget.RecyclerView"
     const val SCROLL_VIEW = "android.widget.ScrollView"
+
+    // Search
+    const val SEARCH_EDITTEXT_CLASS = "android.widget.EditText"
 }
 
 /**

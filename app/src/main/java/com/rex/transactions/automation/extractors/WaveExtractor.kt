@@ -26,6 +26,13 @@ class WaveExtractor @Inject constructor(
     
     private val processedTransactions = mutableSetOf<String>()
     
+    // Conditions de capture (période optionnelle)
+    private var captureConditions: com.rex.transactions.domain.entities.CaptureConditions? = null
+    
+    fun setCaptureConditions(conditions: com.rex.transactions.domain.entities.CaptureConditions?) {
+        this.captureConditions = conditions
+    }
+    
     override suspend fun extractTransactions(
         onTransactionScanned: suspend (amount: String, date: String) -> Unit,
         isTransactionAlreadySaved: (Double, String, String, String) -> Boolean
@@ -100,9 +107,10 @@ class WaveExtractor @Inject constructor(
             delay(2000)
 
             var pageIndex = 0
-            val maxPages = 50          // safety upper bound
+            val maxPages = 200         // safety upper bound (enough for distant periods)
             var consecutiveEmptyPages = 0
-            val maxConsecutiveEmpty = 3 // stop after 3 pages with no new items
+            val maxConsecutiveEmpty = 5 // stop after 5 pages with no new items
+            var reachedTargetPeriod = false // true once we've seen a date within the target range
 
             while (pageIndex < maxPages && consecutiveEmptyPages < maxConsecutiveEmpty) {
                 val elements = findTransactionElements()
@@ -119,8 +127,14 @@ class WaveExtractor @Inject constructor(
 
                 val newKeysOnPage = pageKeys.filter { it !in visitedKeys }
                 if (newKeysOnPage.isEmpty()) {
-                    Timber.d("Page $pageIndex: all ${elements.size} rows already visited, scrolling down")
-                    consecutiveEmptyPages++
+                    // Only count as "empty" if we've already reached the target period.
+                    // During fast-scroll (dates still too recent), overlapping pages are expected.
+                    if (reachedTargetPeriod) {
+                        consecutiveEmptyPages++
+                        Timber.d("Page $pageIndex: all ${elements.size} rows already visited ($consecutiveEmptyPages/$maxConsecutiveEmpty)")
+                    } else {
+                        Timber.d("Page $pageIndex: all rows visited but still scrolling to target period")
+                    }
                     automationEngine.scroll(ScrollDirection.DOWN)
                     delay(1500)
                     pageIndex++
@@ -134,8 +148,40 @@ class WaveExtractor @Inject constructor(
                     val freshElements = findTransactionElements()
                     if (i >= freshElements.size) break
 
+                    // Extract pre-modal data to get the display date
                     val rowDataForInfo = extractTransactionData(freshElements[i])
                     val rowKey = rowDataForInfo?.let { generateTransactionKey(it) } ?: continue
+
+                    // Phase 0 : Filtrer par Période (CaptureConditions)
+                    if (captureConditions != null && captureConditions!!.hasConditions) {
+                        val displayDateText = rowDataForInfo.date
+                        val parsedDate = parseWaveDisplayDate(displayDateText)
+
+                        if (parsedDate != null) {
+                            // Transaction TROP ANCIENNE : dépassée la borne inférieure => TOUT ARRÊTE
+                            if (captureConditions!!.startDate != null && parsedDate.isBefore(captureConditions!!.startDate)) {
+                                Timber.d("Date ($parsedDate) < startDate (${captureConditions!!.startDate}). ARRET de la capture ciblée.")
+                                if (currentBatch.isNotEmpty()) {
+                                    onBatchReady(currentBatch.toList())
+                                    currentBatch.forEach { it.first.recycle() }
+                                    currentBatch.clear()
+                                }
+                                return totalCaptured
+                            }
+                            // Transaction TROP RÉCENTE : encore avant la fenêtre cible (ex: Mars alors qu'on veut Février)
+                            // => On marque comme visitée SANS ouvrir le modal, on scrolle silencieusement vers le bas
+                            if (captureConditions!!.endDate != null && parsedDate.isAfter(captureConditions!!.endDate)) {
+                                Timber.d("Date ($parsedDate) > endDate (${captureConditions!!.endDate}), scroll sans capture (pas de modal).")
+                                visitedKeys.add(rowKey)
+                                continue // Pas de modal, pas de screenshot ! On passe à la suite.
+                            }
+                            // Sinon : date dans la période, on continue vers l'ouverture du modal
+                            reachedTargetPeriod = true
+                            Timber.d("Date ($parsedDate) dans la période => capture du modal.")
+                        } else {
+                            Timber.w("Impossible de parser la date '${rowDataForInfo.date}', traité quand même.")
+                        }
+                    }
 
                     // Skip if already handled in a previous page visit
                     if (rowKey in visitedKeys) {
@@ -246,6 +292,66 @@ class WaveExtractor @Inject constructor(
         return ""
     }
 
+    /**
+     * Normalize accented/french text to ASCII for easier regex matching
+     */
+    private fun normalizeAccents(text: String): String {
+        return text
+            .replace("é", "e").replace("E", "E")
+            .replace("è", "e").replace("ê", "e").replace("ë", "e")
+            .replace("à", "a").replace("â", "a").replace("ä", "a")
+            .replace("ù", "u").replace("û", "u").replace("ü", "u")
+            .replace("î", "i").replace("ï", "i")
+            .replace("ô", "o").replace("ö", "o")
+            .replace("ç", "c")
+    }
+
+    /**
+     * Parse text like "Aujourd'hui, 09:24", "Hier, 15:30", "15 févr., 12:00" into a LocalDate
+     */
+    private fun parseWaveDisplayDate(text: String): java.time.LocalDate? {
+        if (text.isBlank()) return null
+        
+        val lowerText = text.lowercase()
+        val normalizedText = normalizeAccents(lowerText)
+        val today = java.time.LocalDate.now()
+        
+        if (normalizedText.contains("aujourd'hui") || normalizedText.contains("aujourd\'hui") || normalizedText.contains("auj")) {
+            return today
+        }
+        if (normalizedText.contains("hier")) {
+            return today.minusDays(1)
+        }
+        
+        // Match on normalized text (accents stripped) -- ex: "15 fevr.", "3 mars", "28 aout"
+        val dayMonthRegex = Regex("""(\d{1,2})\s+(janv|fevr|fev|mars|avr|mai|juin|juil|aout|sept|oct|nov|dec)""", RegexOption.IGNORE_CASE)
+        val match = dayMonthRegex.find(normalizedText)
+        if (match != null) {
+            try {
+                val day = match.groupValues[1].toInt()
+                val monthStr = match.groupValues[2].lowercase()
+                
+                val monthMap = mapOf(
+                    "janv" to 1, "fevr" to 2, "fev" to 2, "mars" to 3,
+                    "avr" to 4, "mai" to 5, "juin" to 6, "juil" to 7,
+                    "aout" to 8, "sept" to 9, "oct" to 10, "nov" to 11, "dec" to 12
+                )
+                val month = monthMap.entries.firstOrNull { monthStr.startsWith(it.key) }?.value ?: return null
+                
+                var parsedDate = java.time.LocalDate.of(today.year, month, day)
+                if (parsedDate.isAfter(today)) {
+                    parsedDate = parsedDate.minusYears(1)
+                }
+                Timber.d("parseWaveDisplayDate: '$text' -> $parsedDate")
+                return parsedDate
+            } catch (e: Exception) {
+                Timber.e("Erreur parsing date list Wave : $text")
+            }
+        }
+        Timber.w("parseWaveDisplayDate: impossible de parser '$text'")
+        return null
+    }
+
     override suspend fun isAppRunning(): Boolean {
         return automationEngine.isAppRunning(WaveSelectors.PACKAGE_NAME)
     }
@@ -259,34 +365,34 @@ class WaveExtractor @Inject constructor(
             Timber.d("Navigating to transactions in Wave")
             // Wait for app to be ready
             delay(3000)
-            
+
             // Try to find the search button/text ("Recherche", "Rechercher", "Historique")
             var searchElement = automationEngine.findElement(SelectorStrategy.TEXT_CONTAINS, "Recherch")
                 ?: automationEngine.findElement(SelectorStrategy.TEXT_CONTAINS, "Historique")
-            
+
             if (searchElement == null) {
                 // Check if we are already seeing the transaction list
                 if (findTransactionElements().isNotEmpty()) {
                     Timber.d("Transactions are already visible. Assuming we are on the transaction list page.")
-                    return true
+                    return applySearchFilterIfNeeded()
                 }
-                
+
                 // Scroll down to reveal history/search if not on screen
                 automationEngine.scroll(ScrollDirection.DOWN)
                 delay(1500)
-                
+
                 searchElement = automationEngine.findElement(SelectorStrategy.TEXT_CONTAINS, "Recherch")
                     ?: automationEngine.findElement(SelectorStrategy.TEXT_CONTAINS, "Historique")
             }
-            
+
             if (searchElement != null) {
                 Timber.d("Found search/history element, clicking it")
                 automationEngine.clickElement(searchElement)
                 // Wait for the full transactions page to load
                 delay(2000)
-                return true
+                return applySearchFilterIfNeeded()
             }
-            
+
             // Fallback to older Wave layouts (bottom nav)
             val historyTab = automationEngine.findElement(
                 SelectorStrategy.RESOURCE_ID,
@@ -296,17 +402,56 @@ class WaveExtractor @Inject constructor(
                 Timber.d("Found bottom nav history, clicking it")
                 automationEngine.clickElement(historyTab)
                 delay(2000)
-                return true
+                return applySearchFilterIfNeeded()
             }
-            
+
             Timber.w("Could not find specific navigation elements. Assuming transactions are visible on current screen.")
-            // We return true because transactions might already be visible on the main screen
-            return true
-            
+            return applySearchFilterIfNeeded()
+
         } catch (e: Exception) {
             Timber.e(e, "Failed to navigate to transactions")
             return false
         }
+    }
+
+    private suspend fun searchInWave(query: String): Boolean {
+        try {
+            Timber.d("searchInWave: recherche '$query' dans Wave")
+            val editTexts = automationEngine.findElements(SelectorStrategy.CLASS_NAME, WaveSelectors.SEARCH_EDITTEXT_CLASS)
+
+            val searchField = editTexts.firstOrNull { node ->
+                node.packageName?.toString() == WaveSelectors.PACKAGE_NAME
+            }
+
+            if (searchField == null) {
+                Timber.w("searchInWave: aucun EditText trouve dans Wave")
+                return false
+            }
+
+            automationEngine.clickElement(searchField)
+            delay(500)
+
+            val success = automationEngine.setElementText(searchField, query)
+            if (!success) {
+                Timber.e("searchInWave: echec de la saisie du texte")
+                return false
+            }
+
+            Timber.d("searchInWave: texte '$query' saisi, attente du filtrage Wave...")
+            delay(2000)
+            return true
+        } catch (e: Exception) {
+            Timber.e(e, "searchInWave: erreur")
+            return false
+        }
+    }
+
+    private suspend fun applySearchFilterIfNeeded(): Boolean {
+        val query = captureConditions?.searchQuery ?: return true
+        if (query.isBlank()) return true
+        Timber.d("applySearchFilterIfNeeded: application du filtre '$query'")
+        delay(1000)
+        return searchInWave(query)
     }
     
     override fun getPackageName(): String = WaveSelectors.PACKAGE_NAME
@@ -548,6 +693,17 @@ class WaveExtractor @Inject constructor(
             if (extractedDate != null) {
                 return extractedDate
             }
+        }
+        
+        // Also try to find explicit Wave relative or short dates ("15 févr.", "Hier", "Aujourd'hui")
+        // normalizeAccents() est utilisé pour "févr." -> "fevr." etc.
+        val waveDateRegex = Regex("""(\d{1,2})\s+(janv|fevr|fev|mars|avr|mai|juin|juil|aout|sept|oct|nov|dec)""", RegexOption.IGNORE_CASE)
+        val waveDateText = texts.find { text -> 
+            val normalized = normalizeAccents(text.lowercase())
+            normalized.contains("aujourd'hui") || normalized.contains("hier") || waveDateRegex.containsMatchIn(normalized)
+        }
+        if (waveDateText != null) {
+            return waveDateText
         }
         
         // Fallback to old logic

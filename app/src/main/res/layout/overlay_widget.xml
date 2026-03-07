@@ -42,6 +42,28 @@
         </LinearLayout>
 
         <TextView
+            android:id="@+id/period_text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:text=""
+            android:textSize="12sp"
+            android:textColor="@color/gray_600"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/search_filter_text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:text=""
+            android:textSize="12sp"
+            android:textColor="@color/gray_600"
+            android:visibility="gone"
+            android:maxLines="1"
+            android:ellipsize="end" />
+
+        <TextView
             android:id="@+id/lines_read_count"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
