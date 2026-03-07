@@ -113,21 +113,25 @@ class OpenAIService @Inject constructor(
         Log.d(TAG, "Analyse OpenAI du SMS: ${smsText.take(100)}...")
         
         try {
-            val prompt = """Analyse ce SMS et extrais les informations de transaction.
+            val prompt = """Analyse ce SMS de service mobile money africain et extrais les informations de transaction.
+
+IMPORTANT sur les montants CFA : le point (.) est un separateur de MILLIERS, pas de decimales.
+Exemples : "70.000F" = 70000, "1.500F" = 1500, "125.000F" = 125000, "200F" = 200.
+Retourne TOUJOURS le montant en nombre entier (sans decimales ni separateurs).
 
 Retourne UNIQUEMENT un JSON valide avec cette structure exacte :
 {
-  "montant": nombre_sans_devise,
+  "montant": entier_sans_devise,
   "date": "YYYY-MM-DD HH:mm",
-  "destinataire": "nom_destinataire",
+  "destinataire": "nom_ou_telephone",
   "reference": "code_reference",
   "sens": "entree|sortie",
-  "service_ou_app": "nom_service"
+  "service_ou_app": "Wave|OrangeMoney|Wari"
 }
 
-Si aucune transaction n'est détectée, retourne : {"error": "no_transaction"}
+Si aucune transaction n'est detectee, retourne : {"error": "no_transaction"}
 
-SMS à analyser : $smsText"""
+SMS a analyser : $smsText"""
             
             val request = OpenAIRequest(
                 model = "gpt-3.5-turbo",
@@ -236,10 +240,14 @@ SMS à analyser : $smsText"""
                 }
                 
                 // Prompt optimisé et plus court
-                val prompt = """Extrais les transactions de ces SMS.
+                val prompt = """Extrais les transactions de ces SMS mobile money.
 Format JSON requis:
-[{"sms_id":id,"montant":nombre,"date":"YYYY-MM-DD HH:mm","destinataire":"nom","reference":"ref","sens":"entree|sortie","service_ou_app":"service"}]
-Règles: montant=nombre sans devise, sens=entree(reçu)/sortie(envoyé)
+[{"sms_id":id,"montant":entier,"date":"YYYY-MM-DD HH:mm","destinataire":"nom","reference":"ref","sens":"entree|sortie","service_ou_app":"service"}]
+Regles:
+- montant = entier SANS decimales ni separateurs (70.000F -> 70000, 1.500F -> 1500, 20.000F -> 20000)
+- Le point dans les montants CFA est un separateur de MILLIERS (pas decimal)
+- sens = entree (argent recu) ou sortie (argent envoye)
+- Ignorer les SMS sans transaction financiere
 SMS:
 $smsContent"""
                 
@@ -250,7 +258,11 @@ $smsContent"""
                     messages = listOf(
                         OpenAIRequestMessage(
                             role = "system",
-                            content = "Tu es un extracteur de transactions financières. Réponds uniquement en JSON valide."
+                            content = """Tu es un extracteur de transactions financieres pour services mobile money africains (Wave, Orange Money, Wari).
+Regle CRITIQUE sur les montants CFA : le point (.) est un separateur de MILLIERS, jamais de decimales.
+Exemples absolus : 70.000F = 70000, 1.500F = 1500, 125.000F = 125000, 20.000F = 20000, 1.000F = 1000.
+Retourne TOUJOURS montant comme entier (ex: 70000, pas 70.0 ni 70000.0).
+Reponds uniquement en JSON valide, sans texte supplementaire."""
                         ),
                         OpenAIRequestMessage(
                             role = "user",

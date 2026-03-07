@@ -18,6 +18,7 @@ import android.widget.TextView
 import androidx.core.app.NotificationCompat
 import com.rex.transactions.R
 import com.rex.transactions.automation.models.CaptureState
+import com.rex.transactions.capture.TransactionInfo
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.*
 import timber.log.Timber
@@ -42,6 +43,8 @@ class OverlayService : Service() {
     private lateinit var statusText: TextView
     private lateinit var transactionCount: TextView
     private lateinit var linesReadCount: TextView
+    private lateinit var lastReadInfo: TextView
+    private lateinit var lastSavedInfo: TextView
     private lateinit var playPauseButton: ImageButton
     private lateinit var stopButton: ImageButton
     private lateinit var minimizeButton: ImageButton
@@ -230,6 +233,18 @@ class OverlayService : Service() {
         }
         
         serviceScope.launch {
+            overlayManager.lastReadInfo.collect { info ->
+                updateLastReadInfo(info)
+            }
+        }
+
+        serviceScope.launch {
+            overlayManager.lastSavedInfo.collect { info ->
+                updateLastSavedInfo(info)
+            }
+        }
+
+        serviceScope.launch {
             overlayManager.errorMessage.collect { error ->
                 error?.let {
                     Timber.e("Overlay error: $it")
@@ -246,12 +261,14 @@ class OverlayService : Service() {
         val status = overlayView.findViewById<TextView>(R.id.status_text)
         val count = overlayView.findViewById<TextView>(R.id.transaction_count)
         val linesCount = overlayView.findViewById<TextView>(R.id.lines_read_count)
+        val lastRead = overlayView.findViewById<TextView>(R.id.last_read_info)
+        val lastSaved = overlayView.findViewById<TextView>(R.id.last_saved_info)
         val playPause = overlayView.findViewById<ImageButton>(R.id.play_pause_button)
         val stop = overlayView.findViewById<ImageButton>(R.id.stop_button)
         val minimize = overlayView.findViewById<ImageButton>(R.id.minimize_button)
 
         // Vérifier que tous les éléments UI existent
-        if (status == null || count == null || linesCount == null || playPause == null || stop == null || minimize == null) {
+        if (status == null || count == null || linesCount == null || lastRead == null || lastSaved == null || playPause == null || stop == null || minimize == null) {
             Timber.e("Failed to find overlay UI elements")
             throw IllegalStateException("Overlay UI elements not found")
         }
@@ -259,6 +276,8 @@ class OverlayService : Service() {
         statusText = status
         transactionCount = count
         linesReadCount = linesCount
+        lastReadInfo = lastRead
+        lastSavedInfo = lastSaved
         playPauseButton = playPause
         stopButton = stop
         minimizeButton = minimize
@@ -365,6 +384,34 @@ class OverlayService : Service() {
         linesReadCount.text = "Lignes lues: $count"
     }
     
+    /**
+     * Update last read transaction info
+     */
+    private fun updateLastReadInfo(info: TransactionInfo?) {
+        if (!::lastReadInfo.isInitialized) return
+        if (info != null) {
+            val dateStr = if (info.date.isNotBlank()) " - ${info.date}" else ""
+            lastReadInfo.text = "Lue: ${info.amount}F$dateStr"
+            lastReadInfo.visibility = View.VISIBLE
+        } else {
+            lastReadInfo.visibility = View.GONE
+        }
+    }
+
+    /**
+     * Update last saved transaction info
+     */
+    private fun updateLastSavedInfo(info: TransactionInfo?) {
+        if (!::lastSavedInfo.isInitialized) return
+        if (info != null) {
+            val dateStr = if (info.date.isNotBlank()) " - ${info.date}" else ""
+            lastSavedInfo.text = "Sauvee: ${info.amount}F$dateStr"
+            lastSavedInfo.visibility = View.VISIBLE
+        } else {
+            lastSavedInfo.visibility = View.GONE
+        }
+    }
+
     /**
      * Minimize overlay to small icon
      */

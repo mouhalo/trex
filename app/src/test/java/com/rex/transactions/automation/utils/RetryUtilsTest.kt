@@ -93,7 +93,7 @@ class RetryUtilsTest {
         RetryUtils.retryOrThrow(
             config = RetryUtils.RetryConfig(maxAttempts = 2, initialDelayMs = 10)
         ) {
-            throw Exception("Always fails")
+            throw Exception("Alwùays fails")
         }
     }
     

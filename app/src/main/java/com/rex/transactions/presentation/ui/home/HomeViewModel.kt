@@ -66,25 +66,38 @@ class HomeViewModel @Inject constructor(
     
     fun onScanSmsClicked() {
         launchWithErrorHandling {
-            setLoading(true)
-            
-            val result = scanSMSUseCase()
-            
+            _uiState.value = _uiState.value.copy(
+                isSmsScanRunning = true,
+                smsScanProgress = "Démarrage du scan...",
+                smsScanStep = 0
+            )
+
+            val result = scanSMSUseCase { progressMessage ->
+                _uiState.value = _uiState.value.copy(
+                    smsScanProgress = progressMessage,
+                    smsScanStep = _uiState.value.smsScanStep + 1
+                )
+            }
+
             result.fold(
                 onSuccess = { scanResult ->
                     _uiState.value = _uiState.value.copy(
+                        isSmsScanRunning = false,
                         smsScanned = true,
                         lastScanResult = scanResult,
-                        scanErrorMessage = null
+                        scanErrorMessage = null,
+                        smsScanProgress = "✅ Scan terminé !"
                     )
                     // Refresh data to show new transactions
                     loadHomeData()
                 },
                 onFailure = { error ->
                     _uiState.value = _uiState.value.copy(
+                        isSmsScanRunning = false,
                         smsScanned = true,
                         lastScanResult = null,
-                        scanErrorMessage = error.message ?: "Erreur inconnue lors du scan"
+                        scanErrorMessage = error.message ?: "Erreur inconnue lors du scan",
+                        smsScanProgress = "❌ Erreur lors du scan"
                     )
                     handleError(error)
                 }
@@ -124,5 +137,9 @@ data class HomeUiState(
     val shouldNavigateToSmsScanner: Boolean = false,
     val smsScanned: Boolean = false,
     val lastScanResult: ScanSMSResult? = null,
-    val scanErrorMessage: String? = null
+    val scanErrorMessage: String? = null,
+    // Progression du scan SMS en temps réel
+    val isSmsScanRunning: Boolean = false,
+    val smsScanProgress: String = "",
+    val smsScanStep: Int = 0
 )

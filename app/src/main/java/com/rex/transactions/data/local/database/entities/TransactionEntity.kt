@@ -2,17 +2,22 @@ package com.rex.transactions.data.local.database.entities
 
 import androidx.room.ColumnInfo
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.rex.transactions.domain.entities.Transaction
 import com.rex.transactions.domain.entities.TransactionDirection
 import com.rex.transactions.domain.entities.TransactionSource
+import java.security.MessageDigest
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
 /**
  * Room entity for Transaction table
  */
-@Entity(tableName = "transactions")
+@Entity(
+    tableName = "transactions",
+    indices = [Index(value = ["dedup_key"], unique = true)]
+)
 data class TransactionEntity(
     @PrimaryKey
     val id: String,
@@ -54,8 +59,43 @@ data class TransactionEntity(
     val createdAt: String = LocalDateTime.now().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME),
     
     @ColumnInfo(name = "updated_at")
-    val updatedAt: String = LocalDateTime.now().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME)
-)
+    val updatedAt: String = LocalDateTime.now().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME),
+
+    /**
+     * Clé de déduplication : SHA-256(service + recipient_normalized + date_heure + montant_arrondi).
+     * Permet d'éviter les doublons entre capture SMS et capture écran pour la même transaction.
+     */
+    @ColumnInfo(name = "dedup_key")
+    val dedupKey: String = ""
+) {
+    companion object {
+        /**
+         * Génère la clé de déduplication à partir des champs stables d'une transaction.
+         * - service  : normalisé en minuscules ("wave", "orange money")
+         * - recipient: normalisé (on garde seulement les chiffres si numéro de tél)
+         * - date     : tronquée à la minute près (format "yyyy-MM-dd HH:mm")
+         * - amount   : arrondi à l'entier le plus proche (pour ignorer les différences de centimes)
+         */
+        fun buildDedupKey(service: String, recipient: String, date: LocalDateTime, amount: Double): String {
+            val normalizedService = service.trim().lowercase()
+            // Garder uniquement les chiffres si le recipient ressemble à un numéro de tél
+            val normalizedRecipient = if (recipient.replace(Regex("[^\\d]"), "").length >= 8) {
+                recipient.replace(Regex("[^\\d]"), "")
+            } else {
+                recipient.trim().lowercase()
+            }
+            val normalizedDate = date.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
+            val normalizedAmount = amount.toLong().toString()
+            val raw = "$normalizedService|$normalizedRecipient|$normalizedDate|$normalizedAmount"
+            return sha256(raw).take(32) // 32 hex chars suffisent pour l'unicité
+        }
+
+        private fun sha256(input: String): String {
+            val bytes = MessageDigest.getInstance("SHA-256").digest(input.toByteArray())
+            return bytes.joinToString("") { "%02x".format(it) }
+        }
+    }
+}
 
 /**
  * Extension function to convert TransactionEntity to Domain Transaction
@@ -94,6 +134,7 @@ fun Transaction.toEntity(): TransactionEntity {
         source = source.name,
         category = category,
         description = description,
-        updatedAt = LocalDateTime.now().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME)
+        updatedAt = LocalDateTime.now().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME),
+        dedupKey = TransactionEntity.buildDedupKey(serviceOrApp, recipient, date, amount)
     )
 }

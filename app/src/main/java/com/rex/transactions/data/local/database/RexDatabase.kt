@@ -25,7 +25,7 @@ import com.rex.transactions.data.local.database.entities.TransactionEntity
         CaptureHistoryEntity::class,
         CaptureSessionEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 abstract class RexDatabase : RoomDatabase() {
@@ -49,7 +49,7 @@ abstract class RexDatabase : RoomDatabase() {
                     DATABASE_NAME
                 )
                     .addCallback(DatabaseCallback())
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                 INSTANCE = instance
                 instance
@@ -126,6 +126,22 @@ abstract class RexDatabase : RoomDatabase() {
                         status TEXT NOT NULL DEFAULT 'IN_PROGRESS'
                     )
                 """.trimIndent())
+            }
+        }
+        /**
+         * Migration 3 → 4 : Ajout de la colonne dedup_key + index unique
+         * pour éviter les doublons entre capture SMS et capture écran.
+         */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                // Ajouter la colonne dedup_key avec une valeur par défaut vide
+                database.execSQL(
+                    "ALTER TABLE transactions ADD COLUMN dedup_key TEXT NOT NULL DEFAULT ''"
+                )
+                // Créer l'index unique (on permet plusieurs '' pour ne pas bloquer les anciennes lignes)
+                database.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS index_transactions_dedup_key ON transactions(dedup_key) WHERE dedup_key != ''"
+                )
             }
         }
     }

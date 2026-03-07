@@ -297,49 +297,53 @@ class SMSService @Inject constructor(
     
     private fun extractAmount(text: String): Double {
         android.util.Log.d("SMSService", "Tentative extraction montant de: '$text'")
-        
-        // Patterns ameliores pour les formats reels des SMS
+
+        // Patterns par ordre de priorite (du plus precis au plus generique)
         val patterns = listOf(
-            // Format "170.00FCFA" (colle)
-            Regex("""(\d+\.\d{2})FCFA"""),
-            // Format "2500.00Fcfa" 
-            Regex("""(\d+\.\d{2})Fcfa"""),
-            // Format "185.000F" (avec point comme separateur de milliers)
-            Regex("""(\d{1,3}(?:\.\d{3})+)F\b"""),
-            // Format standard avec espaces
-            Regex("""(\d{1,3}(?:[,\s]\d{3})*)\s*(?:FCFA|F CFA|CFA)""" , RegexOption.IGNORE_CASE),
-            // Format avec de/vers/depot
-            Regex("""(?:de|depot de|transfert de)\s+(\d+(?:\.\d{2})?)\s*(?:FCFA|Fcfa|F)""" , RegexOption.IGNORE_CASE),
-            // Format simple
-            Regex("""(\d+(?:[.,]\d+)?)\s*(?:FCFA|F|CFA)""" , RegexOption.IGNORE_CASE)
+            // "185.000F" / "91.000F" / "1.500.000F" — point = separateur de milliers
+            Regex("""(\d{1,3}(?:\.\d{3})+)\s*(?:FCFA|F CFA|CFA|Fcfa|F)\b""", RegexOption.IGNORE_CASE),
+            // "5 000 FCFA" — espace = separateur de milliers
+            Regex("""(\d{1,3}(?:\s\d{3})*)\s*(?:FCFA|F CFA|CFA|Fcfa|F)\b""", RegexOption.IGNORE_CASE),
+            // "5,000 FCFA" — virgule = separateur de milliers
+            Regex("""(\d{1,3}(?:,\d{3})*)\s*(?:FCFA|F CFA|CFA|Fcfa|F)\b""", RegexOption.IGNORE_CASE),
+            // "170.00FCFA" / "2500.00Fcfa" — deux chiffres apres le point = decimales
+            Regex("""(\d+\.\d{1,2})\s*(?:FCFA|Fcfa|F CFA|CFA|F)\b""", RegexOption.IGNORE_CASE),
+            // Montant simple colle "2500FCFA"
+            Regex("""(\d+)\s*(?:FCFA|F CFA|CFA|Fcfa)\b""", RegexOption.IGNORE_CASE)
         )
-        
+
         for (pattern in patterns) {
-            val match = pattern.find(text)
-            if (match != null) {
-                var amountStr = match.groupValues[1]
-                
-                // Gerer les differents formats
-                when {
-                    // Format avec point comme separateur de milliers (ex: 185.000)
-                    amountStr.contains(".") && amountStr.replace(".", "").length > 3 -> {
-                        amountStr = amountStr.replace(".", "")
-                    }
-                    // Format avec decimales (ex: 170.00) - garder tel quel
-                    amountStr.contains(".") && amountStr.substringAfter(".").length <= 2 -> {
-                        // Deja correct
-                    }
-                }
-                
-                val amount = amountStr.toDoubleOrNull() ?: 0.0
-                if (amount > 0) {
-                    android.util.Log.d("SMSService", "Montant extrait: $amount F CFA")
-                    return amount
-                }
+            val match = pattern.find(text) ?: continue
+            var amountStr = match.groupValues[1]
+
+            android.util.Log.d("SMSService", "Pattern match: '$amountStr'")
+
+            // Normalisation : detecter le type de separateur et convertir
+            val normalizedStr = when {
+                // Point suivi de 3 chiffres = separateur de milliers: 185.000 → 185000
+                amountStr.matches(Regex("""^\d{1,3}(\.\d{3})+$""")) ->
+                    amountStr.replace(".", "")
+                // Espaces comme separateur de milliers: 5 000 → 5000
+                amountStr.contains(" ") ->
+                    amountStr.replace(" ", "")
+                // Virgule comme separateur de milliers: 5,000 → 5000
+                amountStr.matches(Regex("""^\d{1,3}(,\d{3})+$""")) ->
+                    amountStr.replace(",", "")
+                // Virgule decimale: 1500,50 → 1500.50
+                amountStr.contains(",") ->
+                    amountStr.replace(",", ".")
+                // Sinon (point decimal ou pas de separateur): garder tel quel
+                else -> amountStr
+            }
+
+            val amount = normalizedStr.toDoubleOrNull() ?: continue
+            if (amount > 0) {
+                android.util.Log.d("SMSService", "Montant extrait: $amount F CFA (brut: '$amountStr' -> normalise: '$normalizedStr')")
+                return amount
             }
         }
-        
-        android.util.Log.d("SMSService", "Aucun montant trouve")
+
+        android.util.Log.d("SMSService", "Aucun montant trouve dans: '${text.take(80)}'")
         return 0.0
     }
     

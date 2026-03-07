@@ -2,6 +2,7 @@ package com.rex.transactions.overlay
 
 import com.rex.transactions.automation.models.CaptureState
 import com.rex.transactions.capture.CaptureManager
+import com.rex.transactions.capture.TransactionInfo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -31,7 +32,13 @@ class OverlayManager @Inject constructor(
     
     private val _linesReadCount = MutableStateFlow(0)
     val linesReadCount: StateFlow<Int> = _linesReadCount.asStateFlow()
-    
+
+    private val _lastReadInfo = MutableStateFlow<TransactionInfo?>(null)
+    val lastReadInfo: StateFlow<TransactionInfo?> = _lastReadInfo.asStateFlow()
+
+    private val _lastSavedInfo = MutableStateFlow<TransactionInfo?>(null)
+    val lastSavedInfo: StateFlow<TransactionInfo?> = _lastSavedInfo.asStateFlow()
+
     private var autoPauseJob: Job? = null
     private val AUTO_PAUSE_DURATION = 120_000L // 2 minutes
     
@@ -66,6 +73,18 @@ class OverlayManager @Inject constructor(
         scope.launch {
             captureManager.linesReadCount.collect { count ->
                 _linesReadCount.value = count
+            }
+        }
+
+        scope.launch {
+            captureManager.lastReadInfo.collect { info ->
+                _lastReadInfo.value = info
+            }
+        }
+
+        scope.launch {
+            captureManager.lastSavedInfo.collect { info ->
+                _lastSavedInfo.value = info
             }
         }
     }

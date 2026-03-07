@@ -59,6 +59,30 @@
             android:textSize="12sp"
             android:textColor="@color/gray_600" />
 
+        <TextView
+            android:id="@+id/last_read_info"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text=""
+            android:textSize="11sp"
+            android:textColor="@color/gray_600"
+            android:visibility="gone"
+            android:maxLines="1"
+            android:ellipsize="end" />
+
+        <TextView
+            android:id="@+id/last_saved_info"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:text=""
+            android:textSize="11sp"
+            android:textColor="@color/gray_600"
+            android:visibility="gone"
+            android:maxLines="1"
+            android:ellipsize="end" />
+
         <!-- Control buttons -->
         <LinearLayout
             android:layout_width="match_parent"

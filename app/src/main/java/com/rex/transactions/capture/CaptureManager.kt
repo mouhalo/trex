@@ -27,6 +27,8 @@ import java.util.*
 import javax.inject.Inject
 import javax.inject.Singleton
 
+data class TransactionInfo(val amount: String, val date: String)
+
 /**
  * Manager class for capture operations
  * Note: This class is provided by CaptureModule, not constructor injection
@@ -52,7 +54,13 @@ class CaptureManager(
     
     private val _linesReadCount = MutableStateFlow(0)
     val linesReadCount: StateFlow<Int> = _linesReadCount.asStateFlow()
-    
+
+    private val _lastReadInfo = MutableStateFlow<TransactionInfo?>(null)
+    val lastReadInfo: StateFlow<TransactionInfo?> = _lastReadInfo.asStateFlow()
+
+    private val _lastSavedInfo = MutableStateFlow<TransactionInfo?>(null)
+    val lastSavedInfo: StateFlow<TransactionInfo?> = _lastSavedInfo.asStateFlow()
+
     private var captureJob: Job? = null
     private val captureScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     
@@ -179,8 +187,11 @@ class CaptureManager(
         ) { attemptNumber ->
             Timber.d("Extraction attempt $attemptNumber for ${wallet.name}")
             extractor.extractTransactions(
-                onTransactionScanned = {
+                onTransactionScanned = { amount, date ->
                     _linesReadCount.value = _linesReadCount.value + 1
+                    if (amount.isNotBlank()) {
+                        _lastReadInfo.value = TransactionInfo(amount, date)
+                    }
                 },
                 isTransactionAlreadySaved = { amount, direction, recipient, shortDate ->
                     recentTransactions.any { existing ->
@@ -261,7 +272,12 @@ class CaptureManager(
 
             // Capture + process in batches of 15
             val totalCaptured = extractor.extractTransactionsVision(
-                onTransactionScanned = { _linesReadCount.value++ },
+                onTransactionScanned = { amount, date ->
+                    _linesReadCount.value++
+                    if (amount.isNotBlank()) {
+                        _lastReadInfo.value = TransactionInfo(amount, date)
+                    }
+                },
                 captureHistoryDao = captureHistoryDao,
                 screenshotCapture = screenshotCapture,
                 batchSize = 15,
@@ -303,6 +319,10 @@ class CaptureManager(
                             existingIds.add(visionTx.transactionId!!)
                             totalNew++
                             _transactionCount.value++
+                            _lastSavedInfo.value = TransactionInfo(
+                                visionTx.amount.toString(),
+                                visionTx.date ?: ""
+                            )
                             visionTx.date?.let { allDates.add(it) }
                         } catch (e: Exception) {
                             Timber.e(e, "Failed to save ${visionTx.transactionId}")
@@ -625,6 +645,8 @@ class CaptureManager(
         
         _captureState.value = CaptureState.IDLE
         _transactionCount.value = 0
+        _lastReadInfo.value = null
+        _lastSavedInfo.value = null
         isPaused = false
         
         Timber.d("Capture stopped")

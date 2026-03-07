@@ -1,9 +1,12 @@
 package com.rex.transactions.presentation.ui.home
 
+import android.app.Dialog
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ScrollView
+import android.widget.TextView
 import androidx.fragment.app.viewModels
 import androidx.navigation.fragment.findNavController
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -31,6 +34,11 @@ class HomeFragment : BaseFragment<FragmentHomeBinding, HomeViewModel>(),
     override val binding get() = _binding!!
     
     private lateinit var recentTransactionsAdapter: RecentTransactionsAdapter
+
+    /** Dialog de progression du scan SMS (null quand fermé) */
+    private var smsProgressDialog: Dialog? = null
+    /** Log de progression accumulé pour l'affichage dans le dialog */
+    private val progressLogBuilder = StringBuilder()
     
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -79,20 +87,77 @@ class HomeFragment : BaseFragment<FragmentHomeBinding, HomeViewModel>(),
     }
     
     private fun handleScanSmsClick() {
-        if (PermissionUtils.hasSMSPermission(requireContext())) {
-            // Permission already granted, proceed with SMS scan
-            viewModel.onScanSmsClicked()
-        } else {
-            // Request SMS permission
+        if (!PermissionUtils.hasSMSPermission(requireContext())) {
             PermissionUtils.requestSMSPermissions(
                 this,
                 getString(R.string.permission_sms_rationale)
             )
+            return
         }
+        // Étape 1 : dialogue de confirmation OUI / NON
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle("📱 Scanner les SMS ?")
+            .setMessage(
+                "Cette action va analyser vos SMS financiers (Wave, Orange Money, Wari) " +
+                "et en extraire les transactions.\n\n" +
+                "⏳ L'opération peut prendre entre 15 et 45 secondes.\n\n" +
+                "Voulez-vous continuer ?"
+            )
+            .setPositiveButton("✅ OUI, scanner") { _, _ ->
+                progressLogBuilder.clear()
+                viewModel.onScanSmsClicked()   // lance le scan dans le ViewModel
+            }
+            .setNegativeButton("NON, annuler", null)
+            .show()
+    }
+
+    /** Ouvre (ou crée) le dialogue de progression et met à jour son contenu */
+    private fun showOrUpdateSmsProgressDialog(progressMessage: String) {
+        if (smsProgressDialog == null || !smsProgressDialog!!.isShowing) {
+            // Création du dialog
+            val dialogView = LayoutInflater.from(requireContext())
+                .inflate(R.layout.dialog_sms_scan_progress, null)
+
+            smsProgressDialog = MaterialAlertDialogBuilder(requireContext())
+                .setView(dialogView)
+                .setCancelable(false)   // empêche la fermeture pendant le scan
+                .create()
+            smsProgressDialog!!.show()
+        }
+
+        // Mise à jour du log
+        val dialogView = smsProgressDialog!!.findViewById<View>(android.R.id.content)
+            ?.findViewWithTag<View>("root") ?: smsProgressDialog!!.window?.decorView
+
+        // Détail du message
+        progressLogBuilder.appendLine(progressMessage)
+        smsProgressDialog?.let { dlg ->
+            dlg.findViewById<TextView>(R.id.tvProgressLog)?.text = progressLogBuilder.toString()
+            dlg.findViewById<TextView>(R.id.tvStatusMessage)?.text = progressMessage
+            // Auto-scroll vers le bas
+            dlg.findViewById<ScrollView>(R.id.scrollViewLog)?.post {
+                dlg.findViewById<ScrollView>(R.id.scrollViewLog)?.fullScroll(View.FOCUS_DOWN)
+            }
+        }
+    }
+
+    /** Ferme le dialogue de progression */
+    private fun closeSmsProgressDialog() {
+        smsProgressDialog?.dismiss()
+        smsProgressDialog = null
+        progressLogBuilder.clear()
     }
     
     override fun observeStates() {
         viewModel.uiState.observe { uiState ->
+            // Afficher / mettre à jour la jauge de progression si scan en cours
+            if (uiState.isSmsScanRunning && uiState.smsScanProgress.isNotBlank()) {
+                showOrUpdateSmsProgressDialog(uiState.smsScanProgress)
+            }
+            // Fermer le dialog quand le scan est terminé
+            if (!uiState.isSmsScanRunning && smsProgressDialog?.isShowing == true) {
+                closeSmsProgressDialog()
+            }
             updateUI(uiState)
         }
     }

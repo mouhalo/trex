@@ -77,16 +77,22 @@ interface TransactionDao {
     fun getTransactionsForMonth(monthPattern: String): Flow<List<TransactionEntity>>
     
     /**
-     * Insert new transaction
+     * Insert new transaction — silently ignored if dedup_key already exists
      */
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertTransaction(transaction: TransactionEntity)
     
     /**
-     * Insert multiple transactions
+     * Insert multiple transactions — duplicates silently ignored via dedup_key
      */
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertTransactions(transactions: List<TransactionEntity>)
+
+    /**
+     * Vérifie si une transaction avec cette clé de déduplication existe déjà
+     */
+    @Query("SELECT COUNT(*) FROM transactions WHERE dedup_key = :dedupKey AND dedup_key != ''")
+    suspend fun existsByDedupKey(dedupKey: String): Int
     
     /**
      * Update transaction

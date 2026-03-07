@@ -27,7 +27,7 @@ class WaveExtractor @Inject constructor(
     private val processedTransactions = mutableSetOf<String>()
     
     override suspend fun extractTransactions(
-        onTransactionScanned: suspend () -> Unit,
+        onTransactionScanned: suspend (amount: String, date: String) -> Unit,
         isTransactionAlreadySaved: (Double, String, String, String) -> Boolean
     ): List<ExtractedData> {
         val transactions = mutableListOf<ExtractedData>()
@@ -71,7 +71,7 @@ class WaveExtractor @Inject constructor(
     }
 
     override suspend fun extractTransactionsVision(
-        onTransactionScanned: suspend () -> Unit,
+        onTransactionScanned: suspend (amount: String, date: String) -> Unit,
         captureHistoryDao: CaptureHistoryDao?,
         screenshotCapture: ScreenshotCapture?,
         batchSize: Int,
@@ -79,6 +79,9 @@ class WaveExtractor @Inject constructor(
     ): Int {
         var totalCaptured = 0
         val currentBatch = mutableListOf<Pair<Bitmap, Int>>()
+        // Track which element keys we've already handled in this Vision session,
+        // so we never revisit a row even if the user scrolls back up.
+        val visitedKeys = mutableSetOf<String>()
 
         try {
             Timber.d("=== WaveExtractor Vision mode starting (batchSize=$batchSize) ===")
@@ -97,40 +100,72 @@ class WaveExtractor @Inject constructor(
             delay(2000)
 
             var pageIndex = 0
-            var allKnown = false
+            val maxPages = 50          // safety upper bound
+            var consecutiveEmptyPages = 0
+            val maxConsecutiveEmpty = 3 // stop after 3 pages with no new items
 
-            while (!allKnown && pageIndex < 10) {
+            while (pageIndex < maxPages && consecutiveEmptyPages < maxConsecutiveEmpty) {
                 val elements = findTransactionElements()
                 if (elements.isEmpty()) {
-                    Timber.d("No elements found on page $pageIndex")
+                    Timber.d("No elements found on page $pageIndex, stopping")
                     break
                 }
 
+                // Build a snapshot of keys for the current visible elements
+                // so we know BEFORE opening modals whether this page has anything new.
+                val pageKeys = elements.mapNotNull { el ->
+                    extractTransactionData(el)?.let { generateTransactionKey(it) }
+                }
+
+                val newKeysOnPage = pageKeys.filter { it !in visitedKeys }
+                if (newKeysOnPage.isEmpty()) {
+                    Timber.d("Page $pageIndex: all ${elements.size} rows already visited, scrolling down")
+                    consecutiveEmptyPages++
+                    automationEngine.scroll(ScrollDirection.DOWN)
+                    delay(1500)
+                    pageIndex++
+                    continue
+                }
+
+                consecutiveEmptyPages = 0
                 var newOnThisPage = 0
 
                 for (i in elements.indices) {
                     val freshElements = findTransactionElements()
                     if (i >= freshElements.size) break
 
-                    onTransactionScanned()
+                    val rowDataForInfo = extractTransactionData(freshElements[i])
+                    val rowKey = rowDataForInfo?.let { generateTransactionKey(it) } ?: continue
 
-                    // Phase 1: Quick dedup from list row
+                    // Skip if already handled in a previous page visit
+                    if (rowKey in visitedKeys) {
+                        Timber.d("Row $i already visited ($rowKey), skipping")
+                        continue
+                    }
+
+                    onTransactionScanned(
+                        rowDataForInfo.amount,
+                        rowDataForInfo.date
+                    )
+
+                    // Phase 1: Quick dedup from DB
                     if (captureHistoryDao != null) {
-                        val rowData = extractTransactionData(freshElements[i])
-                        if (rowData != null) {
-                            val amount = rowData.amount.replace(Regex("[^\\d.]"), "").toDoubleOrNull() ?: 0.0
-                            val datePrefix = extractDatePrefix(rowData.date)
-                            if (amount > 0 && datePrefix.isNotEmpty()) {
-                                val count = captureHistoryDao.countByAmountAndDate(amount, datePrefix)
-                                if (count > 0) {
-                                    Timber.d("Skip dedup: $amount on $datePrefix")
-                                    continue
-                                }
+                        val amount = rowDataForInfo.amount.replace(Regex("[^\\d]"), "").toDoubleOrNull() ?: 0.0
+                        val datePrefix = extractDatePrefix(rowDataForInfo.date)
+                        if (amount > 0 && datePrefix.isNotEmpty()) {
+                            val count = captureHistoryDao.countByAmountAndDate(amount, datePrefix)
+                            if (count > 0) {
+                                Timber.d("Skip dedup (DB): $amount on $datePrefix")
+                                visitedKeys.add(rowKey)
+                                continue
                             }
                         }
                     }
 
-                    // Phase 2a: Open modal, screenshot
+                    // Mark visited BEFORE opening modal
+                    visitedKeys.add(rowKey)
+
+                    // Phase 2: Open modal, screenshot
                     if (automationEngine.clickElement(freshElements[i])) {
                         delay(1200)
                         val bitmap = screenshotCapture?.capture()
@@ -159,15 +194,12 @@ class WaveExtractor @Inject constructor(
                     }
                 }
 
-                Timber.d("Page $pageIndex: $newOnThisPage new")
+                Timber.d("Page $pageIndex: $newOnThisPage new screenshots")
 
-                if (newOnThisPage == 0) {
-                    allKnown = true
-                } else {
-                    automationEngine.scroll(ScrollDirection.DOWN)
-                    delay(1500)
-                    pageIndex++
-                }
+                // Scroll down to discover older transactions
+                automationEngine.scroll(ScrollDirection.DOWN)
+                delay(1500)
+                pageIndex++
             }
 
             // Flush remaining batch
@@ -326,7 +358,7 @@ class WaveExtractor @Inject constructor(
      * Extract visible transactions on current screen by explicitly opening their details modal
      */
     private suspend fun extractVisibleTransactions(
-        onTransactionScanned: suspend () -> Unit,
+        onTransactionScanned: suspend (amount: String, date: String) -> Unit,
         isTransactionAlreadySaved: (Double, String, String, String) -> Boolean
     ): List<ExtractedData> {
         val transactions = mutableListOf<ExtractedData>()
@@ -339,12 +371,15 @@ class WaveExtractor @Inject constructor(
                 if (i >= elements.size) break
                 
                 val rowElement = elements[i]
-                
-                // We are about to process a new transaction line
-                onTransactionScanned()
-                
-                // Do a preliminary check to skip already processed transactions without opening modal
+
+                // Extract row data for callback info
                 val rowData = extractTransactionData(rowElement)
+
+                // We are about to process a new transaction line
+                onTransactionScanned(
+                    rowData?.amount ?: "",
+                    rowData?.date ?: ""
+                )
                 if (rowData != null) {
                     val key = generateTransactionKey(rowData)
                     if (processedTransactions.contains(key)) {

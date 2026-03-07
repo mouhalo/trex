@@ -16,7 +16,7 @@ interface BaseExtractor {
      * @return List of extracted transaction data
      */
     suspend fun extractTransactions(
-        onTransactionScanned: suspend () -> Unit = {},
+        onTransactionScanned: suspend (amount: String, date: String) -> Unit = { _, _ -> },
         isTransactionAlreadySaved: (Double, String, String, String) -> Boolean = { _, _, _, _ -> false }
     ): List<ExtractedData>
 
@@ -27,7 +27,7 @@ interface BaseExtractor {
      * Returns total number of screenshots captured.
      */
     suspend fun extractTransactionsVision(
-        onTransactionScanned: suspend () -> Unit = {},
+        onTransactionScanned: suspend (amount: String, date: String) -> Unit = { _, _ -> },
         captureHistoryDao: CaptureHistoryDao? = null,
         screenshotCapture: ScreenshotCapture? = null,
         batchSize: Int = 15,
