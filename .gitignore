@@ -18,6 +18,19 @@ local.properties
 /*.png
 /*.txt
 /*.xml
+# Gradle - only keep wrapper jar + properties
 /gradle/caches/
+/gradle/daemon/
+/gradle/wrapper/dists/
+/gradle/.tmp/
+/gradle/android/
+/gradle/jdks/
+/gradle/notifications/
 /hs_err_pid*.log
 /build_output.log
+
+# Tools
+/scrcpy/
+
+# Python scripts
+/*.py
