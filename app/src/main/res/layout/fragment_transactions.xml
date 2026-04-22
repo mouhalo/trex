@@ -5,9 +5,8 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/background_dark">
+    android:background="@color/premium_surface">
 
-    <!-- Main Content without AppBar -->
     <androidx.core.widget.NestedScrollView
         android:layout_width="match_parent"
         android:layout_height="match_parent">
@@ -15,46 +14,162 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical">
+            android:orientation="vertical"
+            android:paddingTop="8dp">
 
-            <!-- Search Bar -->
-            <com.google.android.material.card.MaterialCardView
+            <!-- ======================== HEADER ======================== -->
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_margin="16dp"
-                app:cardCornerRadius="28dp"
-                app:cardElevation="0dp"
-                app:cardBackgroundColor="@color/surface_dark">
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:paddingHorizontal="20dp"
+                android:paddingVertical="12dp">
 
-                <EditText
-                    android:id="@+id/et_search"
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="TREX"
+                    android:textColor="@color/premium_on_surface"
+                    android:textSize="20sp"
+                    android:textStyle="bold"
+                    android:letterSpacing="0.08" />
+
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="0dp"
+                    android:layout_height="44dp"
+                    android:layout_weight="1"
+                    android:layout_marginHorizontal="12dp"
+                    app:cardCornerRadius="22dp"
+                    app:cardElevation="0dp"
+                    app:cardBackgroundColor="@color/premium_surface_container_low"
+                    app:strokeWidth="1dp"
+                    app:strokeColor="@color/premium_outline_variant">
+
+                    <EditText
+                        android:id="@+id/et_search"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:background="@null"
+                        android:drawableStart="@drawable/ic_search_gray"
+                        android:drawablePadding="10dp"
+                        android:hint="Search transactions..."
+                        android:paddingHorizontal="16dp"
+                        android:textSize="13sp"
+                        android:textColor="@color/premium_on_surface"
+                        android:textColorHint="@color/premium_outline"
+                        android:inputType="text"
+                        android:imeOptions="actionSearch"
+                        android:singleLine="true"
+                        style="@style/Widget.TREX.EditText.Search" />
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Decorative filter icon (visual only for now) -->
+                <ImageView
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:src="@android:drawable/ic_menu_sort_by_size"
+                    android:contentDescription="Filtres"
+                    app:tint="@color/premium_on_surface" />
+
+            </LinearLayout>
+
+            <!-- ======================== SOLDE TOTAL (hero) ======================== -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/balance_card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="20dp"
+                android:layout_marginTop="8dp"
+                app:cardCornerRadius="20dp"
+                app:cardElevation="0dp"
+                app:cardBackgroundColor="@color/premium_surface_container"
+                app:strokeWidth="1dp"
+                app:strokeColor="@color/premium_outline_variant"
+                android:alpha="0"
+                android:scaleX="0.95"
+                android:scaleY="0.95">
+
+                <androidx.constraintlayout.widget.ConstraintLayout
                     android:layout_width="match_parent"
-                    android:layout_height="48dp"
-                    android:background="@null"
-                    android:drawableStart="@drawable/ic_search_gray"
-                    android:drawablePadding="12dp"
-                    android:hint="Rechercher transactions..."
-                    android:paddingLeft="20dp"
-                    android:paddingRight="20dp"
-                    android:textSize="14sp"
-                    android:textColor="@color/white"
-                    android:textColorHint="@color/gray"
-                    android:inputType="text"
-                    android:imeOptions="actionSearch"
-                    style="@style/Widget.TREX.EditText.Search" />
+                    android:layout_height="wrap_content"
+                    android:padding="20dp">
+
+                    <TextView
+                        android:id="@+id/tv_balance_label"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="SOLDE TOTAL"
+                        android:textColor="@color/premium_on_surface_variant"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        android:letterSpacing="0.12"
+                        app:layout_constraintTop_toTopOf="parent"
+                        app:layout_constraintStart_toStartOf="parent" />
+
+                    <ImageView
+                        android:layout_width="36dp"
+                        android:layout_height="36dp"
+                        android:src="@android:drawable/ic_menu_save"
+                        android:contentDescription="@null"
+                        android:alpha="0.5"
+                        app:tint="@color/premium_on_surface_variant"
+                        app:layout_constraintTop_toTopOf="parent"
+                        app:layout_constraintEnd_toEndOf="parent" />
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:baselineAligned="true"
+                        android:gravity="bottom"
+                        android:layout_marginTop="8dp"
+                        app:layout_constraintTop_toBottomOf="@id/tv_balance_label"
+                        app:layout_constraintStart_toStartOf="parent">
+
+                        <TextView
+                            android:id="@+id/tv_balance"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="0"
+                            android:textColor="@color/premium_on_surface"
+                            android:textSize="32sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:layout_marginBottom="4dp"
+                            android:text="FCFA"
+                            android:textColor="@color/premium_on_surface_variant"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tv_balance_description"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text=""
+                        android:visibility="gone"
+                        app:layout_constraintTop_toTopOf="parent" />
+
+                </androidx.constraintlayout.widget.ConstraintLayout>
 
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Totals Section -->
+            <!-- ======================== ENTRÉES / SORTIES ======================== -->
             <LinearLayout
                 android:id="@+id/totals_container"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
-                android:layout_marginHorizontal="16dp"
-                android:layout_marginBottom="16dp">
+                android:layout_marginHorizontal="20dp"
+                android:layout_marginTop="12dp"
+                android:layout_marginBottom="8dp">
 
-                <!-- Total Entrées Card -->
                 <com.google.android.material.card.MaterialCardView
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
@@ -62,61 +177,56 @@
                     android:layout_marginEnd="8dp"
                     app:cardCornerRadius="16dp"
                     app:cardElevation="0dp"
-                    app:cardBackgroundColor="@color/surface_dark">
+                    app:cardBackgroundColor="@color/premium_surface_container_low"
+                    app:strokeWidth="1dp"
+                    app:strokeColor="@color/premium_secondary_container">
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="vertical"
-                        android:padding="16dp"
-                        android:gravity="start">
+                        android:padding="14dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="ENTRÉES"
+                            android:textColor="@color/premium_on_surface_variant"
+                            android:textSize="10sp"
+                            android:textStyle="bold"
+                            android:letterSpacing="0.1" />
 
                         <LinearLayout
-                            android:layout_width="match_parent"
+                            android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
                             android:orientation="horizontal"
-                            android:gravity="center_vertical">
+                            android:baselineAligned="true"
+                            android:gravity="bottom">
 
-                            <View
-                                android:layout_width="4dp"
-                                android:layout_height="20dp"
-                                android:background="@drawable/vertical_bar"
-                                android:backgroundTint="@color/green"
-                                android:layout_marginEnd="8dp" />
+                            <TextView
+                                android:id="@+id/tv_total_entrees"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="+0"
+                                android:textColor="@color/premium_secondary"
+                                android:textSize="18sp"
+                                android:textStyle="bold" />
 
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="ENTRÉES"
-                                android:textColor="@color/gray"
-                                android:textSize="11sp"
-                                android:textStyle="bold"
-                                android:letterSpacing="0.1" />
+                                android:layout_marginStart="4dp"
+                                android:layout_marginBottom="2dp"
+                                android:text="F CFA"
+                                android:textColor="@color/premium_on_surface_variant"
+                                android:textSize="10sp" />
 
                         </LinearLayout>
 
-                        <TextView
-                            android:id="@+id/tv_total_entrees"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
-                            android:text="+0"
-                            android:textColor="@color/green"
-                            android:textSize="20sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="F CFA"
-                            android:textColor="@color/gray"
-                            android:textSize="12sp" />
-
                     </LinearLayout>
-
                 </com.google.android.material.card.MaterialCardView>
 
-                <!-- Total Sorties Card -->
                 <com.google.android.material.card.MaterialCardView
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
@@ -124,144 +234,65 @@
                     android:layout_marginStart="8dp"
                     app:cardCornerRadius="16dp"
                     app:cardElevation="0dp"
-                    app:cardBackgroundColor="@color/surface_dark">
+                    app:cardBackgroundColor="@color/premium_surface_container_low"
+                    app:strokeWidth="1dp"
+                    app:strokeColor="@color/premium_tertiary_container">
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="vertical"
-                        android:padding="16dp"
-                        android:gravity="start">
+                        android:padding="14dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="SORTIES"
+                            android:textColor="@color/premium_on_surface_variant"
+                            android:textSize="10sp"
+                            android:textStyle="bold"
+                            android:letterSpacing="0.1" />
 
                         <LinearLayout
-                            android:layout_width="match_parent"
+                            android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
                             android:orientation="horizontal"
-                            android:gravity="center_vertical">
+                            android:baselineAligned="true"
+                            android:gravity="bottom">
 
-                            <View
-                                android:layout_width="4dp"
-                                android:layout_height="20dp"
-                                android:background="@drawable/vertical_bar"
-                                android:backgroundTint="@color/red"
-                                android:layout_marginEnd="8dp" />
+                            <TextView
+                                android:id="@+id/tv_total_sorties"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="-0"
+                                android:textColor="@color/premium_tertiary"
+                                android:textSize="18sp"
+                                android:textStyle="bold" />
 
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="SORTIES"
-                                android:textColor="@color/gray"
-                                android:textSize="11sp"
-                                android:textStyle="bold"
-                                android:letterSpacing="0.1" />
+                                android:layout_marginStart="4dp"
+                                android:layout_marginBottom="2dp"
+                                android:text="F CFA"
+                                android:textColor="@color/premium_on_surface_variant"
+                                android:textSize="10sp" />
 
                         </LinearLayout>
 
-                        <TextView
-                            android:id="@+id/tv_total_sorties"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
-                            android:text="-0"
-                            android:textColor="@color/red"
-                            android:textSize="20sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="F CFA"
-                            android:textColor="@color/gray"
-                            android:textSize="12sp" />
-
                     </LinearLayout>
-
                 </com.google.android.material.card.MaterialCardView>
 
             </LinearLayout>
 
-        <!-- Balance Card -->
-        <com.google.android.material.card.MaterialCardView
-            android:id="@+id/balance_card"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginHorizontal="16dp"
-            android:layout_marginBottom="16dp"
-            app:cardCornerRadius="16dp"
-            app:cardElevation="0dp"
-            app:cardBackgroundColor="@color/surface_dark"
-            android:alpha="0"
-            android:scaleX="0.95"
-            android:scaleY="0.95">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="16dp"
-                android:gravity="start">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:gravity="center_vertical">
-
-                    <View
-                        android:layout_width="4dp"
-                        android:layout_height="20dp"
-                        android:background="@drawable/vertical_bar"
-                        android:backgroundTint="@color/primary_blue"
-                        android:layout_marginEnd="8dp" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="BALANCE"
-                        android:textColor="@color/gray"
-                        android:textSize="11sp"
-                        android:textStyle="bold"
-                        android:letterSpacing="0.1" />
-
-                </LinearLayout>
-
-                <TextView
-                    android:id="@+id/tv_balance"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:text="0"
-                    android:textColor="@color/white"
-                    android:textSize="24sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="F CFA"
-                    android:textColor="@color/gray"
-                    android:textSize="12sp" />
-
-                <TextView
-                    android:id="@+id/tv_balance_description"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:text="Différence entre entrées et sorties"
-                    android:textColor="@color/gray"
-                    android:textSize="11sp" />
-
-            </LinearLayout>
-
-        </com.google.android.material.card.MaterialCardView>
-
-            <!-- Period Filter Section with Sort -->
+            <!-- ======================== PÉRIODE ======================== -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
-                android:paddingHorizontal="16dp"
-                android:paddingTop="8dp"
+                android:paddingHorizontal="20dp"
+                android:paddingTop="16dp"
                 android:gravity="center_vertical">
 
                 <TextView
@@ -269,22 +300,22 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:text="PÉRIODE"
-                    android:textColor="@color/gray"
+                    android:textColor="@color/premium_on_surface_variant"
                     android:textSize="11sp"
                     android:textStyle="bold"
-                    android:letterSpacing="0.1" />
+                    android:letterSpacing="0.12" />
 
                 <TextView
                     android:id="@+id/tv_sort"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Trier ↕"
-                    android:textColor="@color/white"
-                    android:textSize="14sp"
+                    android:textColor="@color/premium_on_surface"
+                    android:textSize="13sp"
                     android:clickable="true"
                     android:focusable="true"
                     android:background="?android:attr/selectableItemBackgroundBorderless"
-                    android:padding="8dp" />
+                    android:padding="6dp" />
 
             </LinearLayout>
 
@@ -292,16 +323,16 @@
                 android:id="@+id/chip_group_period"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:paddingHorizontal="16dp"
-                android:paddingBottom="8dp"
+                android:paddingHorizontal="20dp"
+                android:paddingTop="8dp"
                 app:singleSelection="true"
                 app:selectionRequired="true"
-                app:chipSpacingHorizontal="8dp">
+                app:chipSpacingHorizontal="10dp">
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chip_all"
                     android:layout_width="wrap_content"
-                    android:layout_height="38dp"
+                    android:layout_height="40dp"
                     android:text="Tout"
                     android:textSize="13sp"
                     style="@style/Widget.TREX.Chip.Filter.Dark" />
@@ -309,65 +340,57 @@
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chip_today"
                     android:layout_width="wrap_content"
-                    android:layout_height="38dp"
+                    android:layout_height="40dp"
                     android:text="Aujourd'hui"
                     android:textSize="13sp"
                     android:checked="true"
                     style="@style/Widget.TREX.Chip.Filter.Dark" />
 
                 <com.google.android.material.chip.Chip
-                    android:id="@+id/chip_7days"
+                    android:id="@+id/chip_this_week"
                     android:layout_width="wrap_content"
-                    android:layout_height="38dp"
-                    android:text="7 jours"
-                    android:textSize="13sp"
-                    style="@style/Widget.TREX.Chip.Filter.Dark" />
-
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chip_30days"
-                    android:layout_width="wrap_content"
-                    android:layout_height="38dp"
-                    android:text="30j"
+                    android:layout_height="40dp"
+                    android:text="Cette semaine"
                     android:textSize="13sp"
                     style="@style/Widget.TREX.Chip.Filter.Dark" />
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chip_custom"
                     android:layout_width="wrap_content"
-                    android:layout_height="38dp"
+                    android:layout_height="40dp"
                     app:chipIcon="@drawable/ic_calendar_dark"
                     app:chipIconSize="18dp"
                     style="@style/Widget.TREX.Chip.Filter.Dark" />
 
             </com.google.android.material.chip.ChipGroup>
 
-            <!-- Type Filter Section -->
+            <!-- ======================== TYPE ======================== -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="TYPE"
-                android:textColor="@color/gray"
+                android:textColor="@color/premium_on_surface_variant"
                 android:textSize="11sp"
                 android:textStyle="bold"
-                android:letterSpacing="0.1"
-                android:paddingHorizontal="16dp"
-                android:paddingTop="12dp" />
+                android:letterSpacing="0.12"
+                android:paddingHorizontal="20dp"
+                android:paddingTop="16dp" />
 
             <com.google.android.material.chip.ChipGroup
                 android:id="@+id/chip_group_type"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:paddingHorizontal="16dp"
-                android:paddingBottom="16dp"
+                android:paddingHorizontal="20dp"
+                android:paddingTop="8dp"
                 app:singleSelection="true"
                 app:selectionRequired="true"
-                app:chipSpacingHorizontal="8dp">
+                app:chipSpacingHorizontal="10dp">
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chip_all_types"
                     android:layout_width="wrap_content"
-                    android:layout_height="38dp"
-                    android:text="Toutes (247)"
+                    android:layout_height="40dp"
+                    android:text="Toutes (0)"
                     android:textSize="13sp"
                     android:checked="true"
                     style="@style/Widget.TREX.Chip.Filter.Dark" />
@@ -375,59 +398,162 @@
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chip_entries"
                     android:layout_width="wrap_content"
-                    android:layout_height="38dp"
-                    android:text="Entrées (89)"
+                    android:layout_height="40dp"
+                    android:text="Entrées (0)"
                     android:textSize="13sp"
+                    android:textColor="@color/premium_secondary"
                     style="@style/Widget.TREX.Chip.Filter.Dark" />
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chip_exits"
                     android:layout_width="wrap_content"
-                    android:layout_height="38dp"
-                    android:text="Sorties (158)"
+                    android:layout_height="40dp"
+                    android:text="Sorties (0)"
                     android:textSize="13sp"
-                    style="@style/Widget.TREX.Chip.Filter.Dark" />
-
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chip_service_filter"
-                    android:layout_width="wrap_content"
-                    android:layout_height="38dp"
-                    android:text="Service ▼"
-                    android:textSize="13sp"
+                    android:textColor="@color/premium_tertiary"
                     style="@style/Widget.TREX.Chip.Filter.Dark" />
 
             </com.google.android.material.chip.ChipGroup>
 
-            <!-- Transaction Count -->
-            <TextView
-                android:id="@+id/tv_transaction_count"
-                android:layout_width="wrap_content"
+            <!-- ======================== SERVICE / CATÉGORIE ======================== -->
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="89 transactions trouvées"
-                android:textColor="@color/gray"
-                android:textSize="13sp"
-                android:paddingHorizontal="16dp"
-                android:paddingBottom="8dp" />
+                android:orientation="horizontal"
+                android:paddingHorizontal="20dp"
+                android:paddingTop="16dp"
+                android:paddingBottom="8dp">
 
-            <!-- Transactions List Container -->
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="0dp"
+                    android:layout_height="48dp"
+                    android:layout_weight="1"
+                    android:layout_marginEnd="8dp"
+                    app:cardCornerRadius="14dp"
+                    app:cardElevation="0dp"
+                    app:cardBackgroundColor="@color/premium_surface_container_low"
+                    app:strokeWidth="1dp"
+                    app:strokeColor="@color/premium_outline_variant">
+
+                    <LinearLayout
+                        android:id="@+id/chip_service_filter"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:paddingHorizontal="16dp"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:background="?attr/selectableItemBackground">
+
+                        <TextView
+                            android:id="@+id/tv_service_label"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="Service"
+                            android:textColor="@color/premium_on_surface"
+                            android:textSize="14sp" />
+
+                        <ImageView
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
+                            android:src="@android:drawable/arrow_down_float"
+                            android:contentDescription="@null"
+                            app:tint="@color/premium_on_surface_variant" />
+
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="0dp"
+                    android:layout_height="48dp"
+                    android:layout_weight="1"
+                    android:layout_marginStart="8dp"
+                    app:cardCornerRadius="14dp"
+                    app:cardElevation="0dp"
+                    app:cardBackgroundColor="@color/premium_surface_container_low"
+                    app:strokeWidth="1dp"
+                    app:strokeColor="@color/premium_outline_variant">
+
+                    <LinearLayout
+                        android:id="@+id/chip_category_filter"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:paddingHorizontal="16dp"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:background="?attr/selectableItemBackground">
+
+                        <TextView
+                            android:id="@+id/tv_category_label"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="Catégorie"
+                            android:textColor="@color/premium_on_surface"
+                            android:textSize="14sp" />
+
+                        <ImageView
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
+                            android:src="@android:drawable/arrow_down_float"
+                            android:contentDescription="@null"
+                            app:tint="@color/premium_on_surface_variant" />
+
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+            </LinearLayout>
+
+            <!-- ======================== TRANSACTIONS SECTION ======================== -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:paddingHorizontal="20dp"
+                android:paddingTop="20dp"
+                android:paddingBottom="8dp">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Transactions"
+                    android:textColor="@color/premium_on_surface"
+                    android:textSize="20sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tv_transaction_count"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="0 trouvées"
+                    android:textColor="@color/premium_on_surface_variant"
+                    android:textSize="11sp"
+                    android:letterSpacing="0.08" />
+
+            </LinearLayout>
+
             <FrameLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:minHeight="200dp">
 
-                <!-- Transactions List -->
                 <androidx.recyclerview.widget.RecyclerView
                     android:id="@+id/rv_transactions"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:paddingHorizontal="16dp"
-                    android:paddingBottom="80dp"
+                    android:paddingHorizontal="20dp"
+                    android:paddingBottom="96dp"
                     android:clipToPadding="false"
                     android:nestedScrollingEnabled="false"
                     tools:listitem="@layout/item_transaction"
                     tools:itemCount="5" />
 
-                <!-- Loading Progress -->
                 <LinearLayout
                     android:id="@+id/loading_container"
                     android:layout_width="match_parent"
@@ -441,7 +567,7 @@
                         android:id="@+id/progressBar"
                         android:layout_width="48dp"
                         android:layout_height="48dp"
-                        android:indeterminateTint="@color/primary_blue"
+                        android:indeterminateTint="@color/premium_primary_container"
                         style="?android:attr/progressBarStyle" />
 
                     <TextView
@@ -449,12 +575,11 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="16dp"
                         android:text="Chargement des transactions..."
-                        android:textColor="@color/gray"
+                        android:textColor="@color/premium_on_surface_variant"
                         android:textSize="14sp" />
 
                 </LinearLayout>
 
-                <!-- Empty State -->
                 <LinearLayout
                     android:id="@+id/empty_container"
                     android:layout_width="match_parent"
@@ -468,14 +593,15 @@
                         android:layout_width="80dp"
                         android:layout_height="80dp"
                         android:src="@drawable/ic_document_empty"
-                        android:contentDescription="@null" />
+                        android:contentDescription="@null"
+                        app:tint="@color/premium_outline_variant" />
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="16dp"
                         android:text="Aucune transaction"
-                        android:textColor="@color/white"
+                        android:textColor="@color/premium_on_surface"
                         android:textSize="18sp"
                         android:textStyle="bold" />
 
@@ -483,8 +609,8 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:text="Les transactions d'aujourd'hui apparaîtront ici"
-                        android:textColor="@color/gray"
+                        android:text="Les transactions apparaîtront ici"
+                        android:textColor="@color/premium_on_surface_variant"
                         android:textSize="14sp"
                         android:textAlignment="center" />
 
@@ -496,15 +622,15 @@
 
     </androidx.core.widget.NestedScrollView>
 
-    <!-- Floating Action Button -->
     <com.google.android.material.floatingactionbutton.FloatingActionButton
         android:id="@+id/fab_print"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|end"
-        android:layout_margin="16dp"
+        android:layout_margin="20dp"
         android:contentDescription="Imprimer"
         app:srcCompat="@drawable/ic_print"
-        app:backgroundTint="@color/fab_pink" />
+        app:backgroundTint="@color/premium_primary_container"
+        app:tint="@color/premium_on_surface" />
 
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

@@ -3,7 +3,12 @@
     "allow": [
       "Bash(./gradlew test:*)",
       "Bash(./gradlew testDebugUnitTest:*)",
-      "Bash(./gradlew assembleDebug:*)"
+      "Bash(./gradlew assembleDebug:*)",
+      "Bash(./gradlew installDebug:*)",
+      "Bash(adb shell:*)",
+      "Bash(./gradlew compileDebugKotlin:*)",
+      "Bash(adb devices *)",
+      "Bash(adb logcat *)"
     ]
   }
 }

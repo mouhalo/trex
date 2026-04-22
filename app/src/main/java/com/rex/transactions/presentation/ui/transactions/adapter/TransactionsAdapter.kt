@@ -11,7 +11,6 @@ import com.rex.transactions.R
 import com.rex.transactions.databinding.ItemTransactionBinding
 import com.rex.transactions.domain.entities.Transaction
 import com.rex.transactions.domain.entities.TransactionDirection
-import com.rex.transactions.domain.entities.TransactionSource
 import java.text.DecimalFormat
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -64,37 +63,42 @@ class TransactionsAdapter(
                 // Service name
                 tvServiceName.text = transaction.serviceOrApp
                 
-                // Transaction type badge
+                // Transaction type badge (tinted pill, matches premium palette)
+                val ctx = root.context
                 if (transaction.direction == TransactionDirection.INCOMING) {
                     tvTransactionType.text = "ENTRÉE"
+                    tvTransactionType.setTextColor(ContextCompat.getColor(ctx, R.color.premium_secondary))
                     tvTransactionType.backgroundTintList = ColorStateList.valueOf(
-                        ContextCompat.getColor(root.context, R.color.green)
+                        ContextCompat.getColor(ctx, R.color.premium_green_badge_bg)
                     )
                     tvAmount.text = "+${decimalFormat.format(transaction.amount.toInt())}"
-                    tvAmount.setTextColor(ContextCompat.getColor(root.context, R.color.green))
+                    tvAmount.setTextColor(ContextCompat.getColor(ctx, R.color.premium_secondary))
                 } else {
                     tvTransactionType.text = "SORTIE"
+                    tvTransactionType.setTextColor(ContextCompat.getColor(ctx, R.color.premium_tertiary))
                     tvTransactionType.backgroundTintList = ColorStateList.valueOf(
-                        ContextCompat.getColor(root.context, R.color.red)
+                        ContextCompat.getColor(ctx, R.color.premium_red_badge_bg)
                     )
                     tvAmount.text = "-${decimalFormat.format(transaction.amount.toInt())}"
-                    tvAmount.setTextColor(ContextCompat.getColor(root.context, R.color.red))
+                    tvAmount.setTextColor(ContextCompat.getColor(ctx, R.color.premium_tertiary))
                 }
-                
+
                 // Recipient
                 val recipientPrefix = if (transaction.direction == TransactionDirection.INCOMING) "De: " else "Vers: "
                 tvRecipient.text = "$recipientPrefix${transaction.recipient}"
-                
-                // Reference and source
-                val sourceText = when (transaction.source) {
-                    TransactionSource.SMS -> "SMS"
-                    TransactionSource.SCREEN_CAPTURE -> "Capture"
-                    TransactionSource.MANUAL -> "Manuel"
-                }
-                tvReference.text = "Réf: ${transaction.reference} • $sourceText"
-                
-                // Source badge
-                tvSource.text = sourceText
+
+                // Reference: just the transaction ID (no source suffix)
+                tvReference.text = "Réf: ${transaction.reference}"
+
+                // Category badge: category if set, otherwise "N/A" in muted color
+                val category = transaction.category?.trim()?.takeIf { it.isNotEmpty() }
+                tvSource.text = category ?: "N/A"
+                tvSource.setTextColor(
+                    ContextCompat.getColor(
+                        ctx,
+                        if (category != null) R.color.premium_on_surface else R.color.premium_outline
+                    )
+                )
                 
                 // Date
                 tvDate.text = transaction.date.format(dateTimeFormatter)

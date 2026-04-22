@@ -33,9 +33,17 @@ data class ActivationConfig(
 data class ConfigurationConfig(
     @SerializedName("preferredWallets")
     val preferredWallets: List<String> = listOf("OrangeMoney", "WAVE", "FreeMoney"),
-    
+
     @SerializedName("scanLimit")
-    val scanLimit: Int = 30  // 30, 300, 600, ou 2700
+    val scanLimit: Int = 30,  // 30, 300, 600, ou 2700
+
+    /** Hard cap on pages scrolled during Wave capture. */
+    @SerializedName("captureMaxPages")
+    val captureMaxPages: Int = 1000,
+
+    /** Stop capture after this many consecutive pages with no new transactions. */
+    @SerializedName("captureMaxConsecutiveEmpty")
+    val captureMaxConsecutiveEmpty: Int = 10
 )
 
 data class AppInfoConfig(

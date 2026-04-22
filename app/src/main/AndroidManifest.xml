@@ -68,7 +68,7 @@
                 android:resource="@xml/accessibility_service_config" />
         </service>
             
-        <!-- Broadcast Receivers -->
+        <!-- Broadcast Receivers - SMSReceiver disabled until class is implemented
         <receiver
             android:name="com.rex.transactions.receivers.SMSReceiver"
             android:enabled="true"
@@ -77,6 +77,7 @@
                 <action android:name="android.provider.Telephony.SMS_RECEIVED" />
             </intent-filter>
         </receiver>
+        -->
         
     </application>
 

@@ -45,7 +45,8 @@ class CaptureManager(
     private val captureHistoryDao: CaptureHistoryDao,
     private val captureSessionDao: CaptureSessionDao,
     private val screenshotCapture: ScreenshotCapture,
-    private val localExtractionService: LocalExtractionService
+    private val localExtractionService: LocalExtractionService,
+    private val settingsService: com.rex.transactions.services.SettingsService
 ) {
     
     private val _captureState = MutableStateFlow(CaptureState.IDLE)
@@ -258,8 +259,10 @@ class CaptureManager(
             return
         }
 
-        if (extractor is com.rex.transactions.automation.extractors.WaveExtractor && captureConditions != null) {
-            extractor.setCaptureConditions(captureConditions)
+        if (extractor is com.rex.transactions.automation.extractors.WaveExtractor) {
+            if (captureConditions != null) extractor.setCaptureConditions(captureConditions)
+            val cfg = settingsService.loadParameters().configuration
+            extractor.setCaptureLimits(cfg.captureMaxPages, cfg.captureMaxConsecutiveEmpty)
         }
 
         val sessionId = UUID.randomUUID().toString()
@@ -371,10 +374,11 @@ class CaptureManager(
             return
         }
         
-        // Transmission des conditions à l'extracteur s'il le supporte
-        // Actuellement, seul WaveExtractor sera mis à jour pour les gérer via une nouvelle méthode ou paramètre
-        if (extractor is com.rex.transactions.automation.extractors.WaveExtractor && captureConditions != null) {
-            extractor.setCaptureConditions(captureConditions)
+        // Transmission des conditions et des limites configurables à WaveExtractor.
+        if (extractor is com.rex.transactions.automation.extractors.WaveExtractor) {
+            if (captureConditions != null) extractor.setCaptureConditions(captureConditions)
+            val cfg = settingsService.loadParameters().configuration
+            extractor.setCaptureLimits(cfg.captureMaxPages, cfg.captureMaxConsecutiveEmpty)
         }
         
         Timber.d("Extractor found for ${wallet.name}, proceeding with Vision capture")
@@ -529,11 +533,18 @@ class CaptureManager(
         
         val now = java.time.LocalDateTime.now()
         
+        val parsedDate = parseDate(extracted.date)
+        if (extracted.date.isBlank()) {
+            Timber.w("mapToTransaction: extracted.date BLANK for ref=${extracted.reference} amount=$amount -> using now()")
+        } else {
+            Timber.d("mapToTransaction: raw='${extracted.date}' -> parsed='$parsedDate'")
+        }
+
         return TransactionEntity(
             id = idGenerator.generateUniqueId(extracted, source, now),
             serviceOrApp = source,
             amount = amount,
-            date = parseDate(extracted.date),
+            date = parsedDate,
             recipient = extracted.recipient ?: "Unknown",
             reference = extracted.reference ?: "",
             direction = direction.name,

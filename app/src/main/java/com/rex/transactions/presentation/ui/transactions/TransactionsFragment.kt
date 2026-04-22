@@ -11,6 +11,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.viewModels
 import androidx.recyclerview.widget.LinearLayoutManager
+import android.widget.Toast
 import com.google.android.material.chip.Chip
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.rex.transactions.R
@@ -64,7 +65,11 @@ class TransactionsFragment : BaseFragment<FragmentTransactionsBinding, Transacti
         binding.rvTransactions.apply {
             layoutManager = LinearLayoutManager(requireContext())
             adapter = transactionsAdapter
-            setHasFixedSize(true)
+            // setHasFixedSize(true) would break wrap_content inside the
+            // NestedScrollView — the RV wouldn't re-measure when the list
+            // grows, clipping extra items out of view.
+            setHasFixedSize(false)
+            isNestedScrollingEnabled = false
         }
     }
     
@@ -80,28 +85,34 @@ class TransactionsFragment : BaseFragment<FragmentTransactionsBinding, Transacti
     
     private fun setupFilters() {
         // Period filters
-        binding.chipGroupPeriod.setOnCheckedStateChangeListener { group, checkedIds ->
+        binding.chipGroupPeriod.setOnCheckedStateChangeListener { _, checkedIds ->
             if (checkedIds.isNotEmpty()) {
                 when (checkedIds.first()) {
                     R.id.chip_all -> viewModel.onPeriodFilterChanged(PeriodFilter.ALL)
                     R.id.chip_today -> viewModel.onPeriodFilterChanged(PeriodFilter.TODAY)
-                    R.id.chip_7days -> viewModel.onPeriodFilterChanged(PeriodFilter.SEVEN_DAYS)
-                    R.id.chip_30days -> viewModel.onPeriodFilterChanged(PeriodFilter.THIRTY_DAYS)
+                    R.id.chip_this_week -> viewModel.onPeriodFilterChanged(PeriodFilter.THIS_WEEK)
                     R.id.chip_custom -> viewModel.onPeriodFilterChanged(PeriodFilter.CUSTOM)
                 }
             }
         }
-        
-        // Type filters
-        binding.chipGroupType.setOnCheckedStateChangeListener { group, checkedIds ->
+
+        // Type filter chips
+        binding.chipGroupType.setOnCheckedStateChangeListener { _, checkedIds ->
             if (checkedIds.isNotEmpty()) {
                 when (checkedIds.first()) {
                     R.id.chip_all_types -> viewModel.onTypeFilterChanged(TypeFilter.ALL)
                     R.id.chip_entries -> viewModel.onTypeFilterChanged(TypeFilter.ENTREE)
                     R.id.chip_exits -> viewModel.onTypeFilterChanged(TypeFilter.SORTIE)
-                    R.id.chip_service_filter -> viewModel.onServiceDropdownClicked()
                 }
             }
+        }
+
+        // Service + Catégorie dropdown triggers
+        binding.chipServiceFilter.setOnClickListener {
+            viewModel.onServiceDropdownClicked()
+        }
+        binding.chipCategoryFilter.setOnClickListener {
+            viewModel.onCategoryDropdownClicked()
         }
     }
     
@@ -191,7 +202,7 @@ class TransactionsFragment : BaseFragment<FragmentTransactionsBinding, Transacti
             }
             
             // Update transaction count
-            tvTransactionCount.text = "${uiState.filteredTransactions.size} transactions trouvées"
+            tvTransactionCount.text = "${uiState.filteredTransactions.size} trouvées"
             
             // Update type filter counts
             chipAllTypes.text = "Toutes (${uiState.allCount})"
@@ -206,13 +217,32 @@ class TransactionsFragment : BaseFragment<FragmentTransactionsBinding, Transacti
             if (uiState.showServiceDropdown) {
                 showServiceDropdown(uiState.availableServices)
             }
-            
+
+            if (uiState.showCategoryDropdown) {
+                showCategoryDropdown(uiState.availableCategories)
+            }
+
             if (uiState.showSortMenu) {
                 showSortMenu()
             }
             
             if (uiState.showPrintDialog) {
                 showPrintDialog()
+            }
+
+            // Show transaction detail bottom sheet when an id is set.
+            // Guard against reopening if already visible.
+            if (uiState.detailTransactionId != null &&
+                childFragmentManager.findFragmentByTag(TransactionDetailBottomSheet.TAG) == null
+            ) {
+                TransactionDetailBottomSheet
+                    .newInstance(uiState.detailTransactionId)
+                    .show(childFragmentManager, TransactionDetailBottomSheet.TAG)
+            }
+
+            uiState.errorMessage?.let { msg ->
+                Toast.makeText(requireContext(), msg, Toast.LENGTH_LONG).show()
+                viewModel.dismissErrorMessage()
             }
         }
     }
@@ -246,30 +276,54 @@ class TransactionsFragment : BaseFragment<FragmentTransactionsBinding, Transacti
     
     private fun showServiceDropdown(services: List<String>) {
         val popupMenu = PopupMenu(requireContext(), binding.chipServiceFilter)
-        
-        // Add "Tous" option
+
         popupMenu.menu.add("Tous").setOnMenuItemClickListener {
             viewModel.onServiceFilterChanged(null)
-            binding.chipServiceFilter.text = "Service ▼"
+            binding.tvServiceLabel.text = "Service"
             true
         }
-        
-        // Add each service
+
         services.forEach { service ->
             popupMenu.menu.add(service).setOnMenuItemClickListener {
                 viewModel.onServiceFilterChanged(service)
-                binding.chipServiceFilter.text = service
+                binding.tvServiceLabel.text = service
                 true
             }
         }
-        
+
         popupMenu.setOnDismissListener {
             viewModel.dismissServiceDropdown()
         }
-        
         popupMenu.show()
     }
-    
+
+    private fun showCategoryDropdown(categories: List<String>) {
+        val popupMenu = PopupMenu(requireContext(), binding.chipCategoryFilter)
+
+        popupMenu.menu.add("Toutes").setOnMenuItemClickListener {
+            viewModel.onCategoryFilterChanged(null)
+            binding.tvCategoryLabel.text = "Catégorie"
+            true
+        }
+        popupMenu.menu.add("N/A (sans catégorie)").setOnMenuItemClickListener {
+            viewModel.onCategoryFilterChanged(com.rex.transactions.presentation.ui.transactions.UNCATEGORIZED_SENTINEL)
+            binding.tvCategoryLabel.text = "N/A"
+            true
+        }
+        categories.forEach { category ->
+            popupMenu.menu.add(category).setOnMenuItemClickListener {
+                viewModel.onCategoryFilterChanged(category)
+                binding.tvCategoryLabel.text = category
+                true
+            }
+        }
+
+        popupMenu.setOnDismissListener {
+            viewModel.dismissCategoryDropdown()
+        }
+        popupMenu.show()
+    }
+
     private fun showSortMenu() {
         val popupMenu = PopupMenu(requireContext(), binding.tvSort)
         

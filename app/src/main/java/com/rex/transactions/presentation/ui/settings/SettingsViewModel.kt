@@ -56,7 +56,13 @@ class SettingsViewModel @Inject constructor(
     
     private val _tempScanLimit = MutableLiveData<Int>()
     val tempScanLimit: LiveData<Int> = _tempScanLimit
-    
+
+    private val _tempCaptureMaxPages = MutableLiveData<Int>()
+    val tempCaptureMaxPages: LiveData<Int> = _tempCaptureMaxPages
+
+    private val _tempCaptureMaxEmpty = MutableLiveData<Int>()
+    val tempCaptureMaxEmpty: LiveData<Int> = _tempCaptureMaxEmpty
+
     private val _dbSize = MutableLiveData<String>()
     val dbSize: LiveData<String> = _dbSize
     
@@ -79,7 +85,9 @@ class SettingsViewModel @Inject constructor(
                 _tempWallet2.value = wallets.getOrNull(1) ?: "WAVE"
                 _tempWallet3.value = wallets.getOrNull(2) ?: "FreeMoney"
                 _tempScanLimit.value = params.configuration.scanLimit
-                
+                _tempCaptureMaxPages.value = params.configuration.captureMaxPages
+                _tempCaptureMaxEmpty.value = params.configuration.captureMaxConsecutiveEmpty
+
             } catch (e: Exception) {
                 _message.value = "Erreur lors du chargement des paramètres"
             } finally {
@@ -129,6 +137,22 @@ class SettingsViewModel @Inject constructor(
     
     fun updateScanLimit(limit: Int) {
         _tempScanLimit.value = limit
+    }
+
+    /**
+     * Updates the Wave capture limits in storage (no-op if values are invalid).
+     * Called from the Configuration tab when the user clicks Validate.
+     */
+    fun updateCaptureLimits(maxPages: Int, maxConsecutiveEmpty: Int) {
+        _tempCaptureMaxPages.value = maxPages
+        _tempCaptureMaxEmpty.value = maxConsecutiveEmpty
+        viewModelScope.launch {
+            val result = settingsService.updateCaptureLimits(maxPages, maxConsecutiveEmpty)
+            result.fold(
+                onSuccess = { /* silent, saveConfiguration() will toast */ },
+                onFailure = { e -> _message.value = "❌ ${e.message}" }
+            )
+        }
     }
     
     fun saveConfiguration() {

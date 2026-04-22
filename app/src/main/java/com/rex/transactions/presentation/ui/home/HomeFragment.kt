@@ -5,8 +5,10 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.fragment.app.viewModels
 import androidx.navigation.fragment.findNavController
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -19,10 +21,13 @@ import com.rex.transactions.presentation.ui.home.adapter.RecentTransactionsAdapt
 import com.rex.transactions.utils.PermissionUtils
 import dagger.hilt.android.AndroidEntryPoint
 import com.google.android.material.datepicker.MaterialDatePicker
+import com.rex.transactions.domain.entities.CaptureConditions
 import pub.devrel.easypermissions.AppSettingsDialog
 import pub.devrel.easypermissions.EasyPermissions
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 /**
  * Home Fragment - Main screen of the application
@@ -151,52 +156,82 @@ class HomeFragment : BaseFragment<FragmentHomeBinding, HomeViewModel>(),
         progressLogBuilder.clear()
     }
     
-    /** Affiche la boîte de dialogue pour définir les conditions avant la capture */
+    /**
+     * Affiche le modal unifié de paramétrage de capture (période + téléphone + nom),
+     * identique à celui de la page Capture (`CaptureFragment.showCaptureConditionsDialog`).
+     */
     private fun showCaptureConditionsDialog() {
-        if (!viewModel.uiState.value.hasApiKey) {
-            showMessage("Veuillez configurer votre clé API OpenAI dans les paramètres")
-            return
+        val dialogView = LayoutInflater.from(requireContext())
+            .inflate(R.layout.dialog_capture_conditions, null)
+
+        val selectPeriodButton = dialogView.findViewById<View>(R.id.select_period_button)
+        val selectedPeriodText = dialogView.findViewById<TextView>(R.id.selected_period_text)
+        val phoneInput = dialogView.findViewById<EditText>(R.id.search_phone_input)
+        val nameInput = dialogView.findViewById<EditText>(R.id.search_name_input)
+
+        var selectedStartDate: LocalDate? = null
+        var selectedEndDate: LocalDate? = null
+
+        selectPeriodButton.setOnClickListener {
+            val datePicker = MaterialDatePicker.Builder.dateRangePicker()
+                .setTitleText("Sélectionnez la période")
+                .build()
+
+            datePicker.addOnPositiveButtonClickListener { selection ->
+                selectedStartDate = Instant.ofEpochMilli(selection.first)
+                    .atZone(ZoneId.of("UTC"))
+                    .toLocalDate()
+                selectedEndDate = Instant.ofEpochMilli(selection.second)
+                    .atZone(ZoneId.of("UTC"))
+                    .toLocalDate()
+
+                val formatter = DateTimeFormatter.ofPattern("dd/MM/yyyy")
+                selectedPeriodText.text =
+                    "${selectedStartDate!!.format(formatter)} - ${selectedEndDate!!.format(formatter)}"
+                selectedPeriodText.visibility = View.VISIBLE
+            }
+
+            datePicker.show(requireActivity().supportFragmentManager, "DATE_RANGE_PICKER")
         }
 
         MaterialAlertDialogBuilder(requireContext())
-            .setTitle("Définir une Période ? (Optionnel)")
-            .setMessage("Voulez-vous capturer toutes les transactions visibles, ou cibler une période (Dates de début et fin) ?")
-            .setPositiveButton("Choisir Période") { _, _ ->
-                showDateRangePicker()
+            .setTitle("Conditions de capture")
+            .setView(dialogView)
+            .setPositiveButton("Lancer") { _, _ ->
+                val phone = phoneInput.text?.toString()?.trim()
+                val name = nameInput.text?.toString()?.trim()
+
+                // Validation téléphone : exactement 9 chiffres si fourni
+                if (!phone.isNullOrBlank() && !phone.matches(Regex("^\\d{9}$"))) {
+                    Toast.makeText(
+                        context,
+                        "Le téléphone doit contenir exactement 9 chiffres",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    return@setPositiveButton
+                }
+
+                val hasAnyCondition = selectedStartDate != null || selectedEndDate != null
+                    || !phone.isNullOrBlank() || !name.isNullOrBlank()
+
+                val conditions = if (hasAnyCondition) {
+                    CaptureConditions(
+                        startDate = selectedStartDate,
+                        endDate = selectedEndDate,
+                        searchPhoneNumber = phone?.takeIf { it.isNotBlank() },
+                        searchRecipientName = name?.takeIf { it.isNotBlank() }
+                    )
+                } else {
+                    null
+                }
+
+                startCaptureWithConditions(conditions)
             }
-            .setNegativeButton("Capture Totale") { _, _ ->
-                // Démarrer sans conditions (null)
-                startCaptureWithConditions(null)
-            }
-            .setNeutralButton("Annuler", null)
+            .setNegativeButton("Annuler", null)
             .show()
     }
 
-    private fun showDateRangePicker() {
-        val datePicker = MaterialDatePicker.Builder.dateRangePicker()
-            .setTitleText("Sélectionnez la période")
-            .build()
-
-        datePicker.addOnPositiveButtonClickListener { selection ->
-            // Convertir de Long (timestamp) à LocalDate en utilisant UTC car le DatePicker retourne minuit UTC
-            val startDate = Instant.ofEpochMilli(selection.first)
-                .atZone(ZoneId.of("UTC"))
-                .toLocalDate()
-            val endDate = Instant.ofEpochMilli(selection.second)
-                .atZone(ZoneId.of("UTC"))
-                .toLocalDate()
-
-            val conditions = com.rex.transactions.domain.entities.CaptureConditions(
-                startDate = startDate,
-                endDate = endDate
-            )
-            startCaptureWithConditions(conditions)
-        }
-        
-        datePicker.show(requireActivity().supportFragmentManager, "DATE_RANGE_PICKER")
-    }
-
-    private fun startCaptureWithConditions(conditions: com.rex.transactions.domain.entities.CaptureConditions?) {
+    private fun startCaptureWithConditions(conditions: CaptureConditions?) {
         // Redirection vers le service de capture
         if (com.rex.transactions.overlay.OverlayService.checkOverlayPermission(requireContext())) {
             com.rex.transactions.overlay.OverlayService.startService(requireContext(), conditions)
@@ -259,20 +294,13 @@ class HomeFragment : BaseFragment<FragmentHomeBinding, HomeViewModel>(),
                 recyclerRecentTransactions.visibility = View.VISIBLE
             }
             
-            // Enable/disable capture button based on API key
-            btnStartCapture.isEnabled = uiState.hasApiKey
-            if (!uiState.hasApiKey) {
-                btnStartCapture.text = "Configurer API OpenAI"
-            }
-            
-            // Handle navigation (kept for backward compatibility with settings API key etc)
+            // Capture is always available: the Local pipeline doesn't require
+            // the OpenAI API key. The key is only used for the (optional) Vision
+            // fallback and for SMS scanning, configurable from Settings.
+            btnStartCapture.isEnabled = true
+
+            // Navigation flag still acknowledged but no API-key gating.
             if (uiState.shouldNavigateToCapture) {
-                if (uiState.hasApiKey) {
-                    // This was used to show "Écran Capture sera implémenté prochainement"
-                    // But now we start the service directly from the fragment Dialog
-                } else {
-                    showMessage("Veuillez configurer votre clé API OpenAI dans les paramètres")
-                }
                 viewModel.onNavigationHandled()
             }
             

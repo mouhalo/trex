@@ -12,6 +12,7 @@ import com.rex.transactions.data.local.database.dao.CaptureSessionDao
 import com.rex.transactions.data.remote.services.VisionExtractionService
 import com.rex.transactions.domain.repository.SettingsRepository
 import com.rex.transactions.domain.repository.TransactionRepository
+import com.rex.transactions.services.SettingsService
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -44,7 +45,8 @@ object CaptureModule {
         captureHistoryDao: CaptureHistoryDao,
         captureSessionDao: CaptureSessionDao,
         screenshotCapture: ScreenshotCapture,
-        localExtractionService: LocalExtractionService
+        localExtractionService: LocalExtractionService,
+        settingsService: SettingsService
     ): CaptureManager {
         return CaptureManager(
             automationEngine,
@@ -57,7 +59,8 @@ object CaptureModule {
             captureHistoryDao,
             captureSessionDao,
             screenshotCapture,
-            localExtractionService
+            localExtractionService,
+            settingsService
         )
     }
 

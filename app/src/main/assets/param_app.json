@@ -7,7 +7,9 @@
   },
   "configuration": {
     "preferredWallets": ["OrangeMoney", "WAVE", "FreeMoney"],
-    "scanLimit": 30
+    "scanLimit": 30,
+    "captureMaxPages": 1000,
+    "captureMaxConsecutiveEmpty": 10
   },
   "appInfo": {
     "version": "1.0.0",

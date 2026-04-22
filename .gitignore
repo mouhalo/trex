@@ -26,8 +26,14 @@ local.properties
 /gradle/android/
 /gradle/jdks/
 /gradle/notifications/
+/gradle/native/
+/gradle/kotlin-profile/
 /hs_err_pid*.log
 /build_output.log
+
+# Local reference screenshots & capture debug assets
+/screenshots/
+/docs/capture_detail_trx/
 
 # Tools
 /scrcpy/

@@ -62,6 +62,16 @@ class ModalTextParser {
     companion object {
         private val AMOUNT_REGEX = Regex("""[+-]?([\d.]+)F""")
         private val PHONE_REGEX = Regex("""(\d[\d\s]{7,})""")
+        /**
+         * Fallback detector for Wave modal dates. Used when the "Date et heure"
+         * label lookup fails (renamed label, split nodes, NBSP whitespace, etc.).
+         * Covers all 12 french month abbreviations (with/without trailing dot)
+         * and AM/PM markers in either case.
+         */
+        private val DATE_FALLBACK_REGEX = Regex(
+            """\d{1,2}\s+(?:janv\.?|févr\.?|fevr\.?|mars|avr\.?|mai|juin|juil\.?|août|aout|sept\.?|oct\.?|nov\.?|déc\.?|dec\.?)\s+\d{4}\s+\d{1,2}:\d{2}\s*(?:AM|PM|am|pm)""",
+            RegexOption.IGNORE_CASE
+        )
         private val IGNORED_TEXTS = setOf(
             "Annuler", "Partager", "Appeler le marchand",
             "En partenariat avec Wave Digital Finance."
@@ -121,10 +131,16 @@ class ModalTextParser {
             WaveTransactionType.CADEAU_WAVE
         )
 
+        // Date: prefer label-based value, fall back to regex scan of all texts
+        // to guard against NBSP whitespace, renamed labels, split nodes, stray
+        // "=" separators, etc.
+        val labelDate = pairs["Date et heure"]?.takeIf { it.isNotBlank() && it != "=" }
+        val dateValue = labelDate ?: findDateByRegex(filtered)
+
         return ParsedTransaction(
             amount = amount,
             fee = pairs["Frais"]?.let { parseAmount(it) },
-            date = pairs["Date et heure"],
+            date = dateValue,
             transactionId = pairs["ID de transaction"]
                 ?: pairs["ID de la Transaction Wave"],
             type = type,
@@ -217,25 +233,52 @@ class ModalTextParser {
 
     /**
      * Extract label-value pairs from the text list starting at the given index.
-     * Labels are known keys; the value is the next text in the list.
+     * Labels are known keys; the value is the next text node — OR the one after
+     * if an "=" separator node sits between them (real Wave UI pattern).
+     * Normalizes NBSP (U+00A0) and collapses whitespace so real Wave text nodes
+     * match the KNOWN_LABELS set (which uses plain ASCII spaces).
      */
     private fun extractLabelValuePairs(texts: List<String>, startIndex: Int): Map<String, String> {
         val pairs = mutableMapOf<String, String>()
         var i = startIndex
         while (i < texts.size) {
-            val text = texts[i].trim()
-            if (text in KNOWN_LABELS && i + 1 < texts.size) {
-                val value = texts[i + 1].trim()
-                // Don't use a known label as value (it means value is missing)
-                if (value !in KNOWN_LABELS) {
-                    pairs[text] = value
-                    i += 2
-                    continue
+            val text = normalizeLabel(texts[i])
+            if (text in KNOWN_LABELS) {
+                // Skip a potential "=" separator node between label and value.
+                var valueIndex = i + 1
+                if (valueIndex < texts.size && texts[valueIndex].trim() == "=") {
+                    valueIndex++
+                }
+                if (valueIndex < texts.size) {
+                    val value = texts[valueIndex].trim()
+                    val normalizedValue = normalizeLabel(texts[valueIndex])
+                    // Don't use a known label as value (it means value is missing)
+                    if (normalizedValue !in KNOWN_LABELS && value != "=") {
+                        pairs[text] = value
+                        i = valueIndex + 1
+                        continue
+                    }
                 }
             }
             i++
         }
         return pairs
+    }
+
+    private fun normalizeLabel(text: String): String =
+        text.replace(' ', ' ').replace(Regex("\\s+"), " ").trim()
+
+    /**
+     * Scan the filtered text list for the first entry matching the Wave date
+     * pattern. Used as a label-independent fallback.
+     */
+    private fun findDateByRegex(texts: List<String>): String? {
+        for (t in texts) {
+            val normalized = t.replace(' ', ' ')
+            val match = DATE_FALLBACK_REGEX.find(normalized)
+            if (match != null) return match.value
+        }
+        return null
     }
 
     /**

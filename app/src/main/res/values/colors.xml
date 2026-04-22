@@ -58,6 +58,28 @@
     <color name="error_container">#FFFFEBEE</color>
     <color name="on_error_container">#FFB71C1C</color>
     
+    <!-- Premium Wallet System palette (docs/Design_Trx/DESIGN.md) -->
+    <color name="premium_surface">#FF111316</color>
+    <color name="premium_surface_container_lowest">#FF0C0E11</color>
+    <color name="premium_surface_container_low">#FF1A1C1F</color>
+    <color name="premium_surface_container">#FF1E2023</color>
+    <color name="premium_surface_container_high">#FF282A2D</color>
+    <color name="premium_surface_container_highest">#FF333538</color>
+    <color name="premium_on_surface">#FFE2E2E6</color>
+    <color name="premium_on_surface_variant">#FFC4C5D9</color>
+    <color name="premium_outline">#FF8E90A2</color>
+    <color name="premium_outline_variant">#FF434656</color>
+    <color name="premium_primary">#FFB8C3FF</color>
+    <color name="premium_primary_container">#FF2E5BFF</color>
+    <color name="premium_secondary">#FF4EDEA3</color>
+    <color name="premium_secondary_container">#FF00A572</color>
+    <color name="premium_tertiary">#FFFFB3B6</color>
+    <color name="premium_tertiary_container">#FFD71142</color>
+    <color name="premium_error">#FFFFB4AB</color>
+    <color name="premium_green_badge_bg">#3300A572</color>
+    <color name="premium_red_badge_bg">#33D71142</color>
+    <color name="premium_category_bg">#33434656</color>
+
     <!-- Additional Material3 colors -->
     <color name="blue_100">#FFBBDEFB</color>
     <color name="blue_900">#FF0D47A1</color>

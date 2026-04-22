@@ -64,12 +64,19 @@ class ConfigurationTabFragment : Fragment() {
             val wallet1 = binding.editTextWallet1.text.toString()
             val wallet2 = binding.editTextWallet2.text.toString()
             val wallet3 = binding.editTextWallet3.text.toString()
-            
+
             // Mettre à jour dans le ViewModel
             settingsViewModel.updateWallet1(wallet1)
             settingsViewModel.updateWallet2(wallet2)
             settingsViewModel.updateWallet3(wallet3)
-            
+
+            // Capture limits (valides si parsables, sinon on garde les valeurs courantes)
+            val maxPages = binding.editTextMaxPages.text?.toString()?.toIntOrNull()
+            val maxEmpty = binding.editTextMaxEmpty.text?.toString()?.toIntOrNull()
+            if (maxPages != null && maxEmpty != null) {
+                settingsViewModel.updateCaptureLimits(maxPages, maxEmpty)
+            }
+
             // Sauvegarder
             settingsViewModel.saveConfiguration()
         }
@@ -182,6 +189,18 @@ class ConfigurationTabFragment : Fragment() {
                 else -> binding.radioButton30.id
             }
             binding.radioGroupSmsLimit.check(radioButtonId)
+        }
+
+        // Observer les limites de capture Wave
+        settingsViewModel.tempCaptureMaxPages.observe(viewLifecycleOwner) { value ->
+            if (binding.editTextMaxPages.text?.toString() != value.toString()) {
+                binding.editTextMaxPages.setText(value.toString())
+            }
+        }
+        settingsViewModel.tempCaptureMaxEmpty.observe(viewLifecycleOwner) { value ->
+            if (binding.editTextMaxEmpty.text?.toString() != value.toString()) {
+                binding.editTextMaxEmpty.setText(value.toString())
+            }
         }
         
         // Observer l'état de verrouillage

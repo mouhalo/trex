@@ -147,21 +147,53 @@ class SettingsService @Inject constructor(
                 return@withContext Result.failure(Exception("Limite de scan invalide"))
             }
             
-            // Mettre à jour
+            // Mettre à jour (préserver les autres champs de configuration
+            // comme captureMaxPages/captureMaxConsecutiveEmpty).
+            val current = parameters?.configuration ?: ConfigurationConfig()
             parameters = parameters?.copy(
-                configuration = ConfigurationConfig(
+                configuration = current.copy(
                     preferredWallets = preferredWallets,
                     scanLimit = scanLimit
                 )
             )
-            
+
             saveParameters()
             return@withContext Result.success(true)
         } catch (e: Exception) {
             return@withContext Result.failure(e)
         }
     }
-    
+
+    /**
+     * Met à jour uniquement les limites de capture (pages max et pages vides
+     * consécutives avant arrêt). Les autres champs de configuration sont
+     * préservés.
+     */
+    suspend fun updateCaptureLimits(
+        maxPages: Int,
+        maxConsecutiveEmpty: Int
+    ): Result<Boolean> = withContext(Dispatchers.IO) {
+        try {
+            if (maxPages !in 10..5000) {
+                return@withContext Result.failure(Exception("Pages max doit être entre 10 et 5000"))
+            }
+            if (maxConsecutiveEmpty !in 1..50) {
+                return@withContext Result.failure(Exception("Pages vides doit être entre 1 et 50"))
+            }
+            val current = parameters?.configuration ?: ConfigurationConfig()
+            parameters = parameters?.copy(
+                configuration = current.copy(
+                    captureMaxPages = maxPages,
+                    captureMaxConsecutiveEmpty = maxConsecutiveEmpty
+                )
+            )
+            saveParameters()
+            return@withContext Result.success(true)
+        } catch (e: Exception) {
+            return@withContext Result.failure(e)
+        }
+    }
+
     fun isInDemoMode(): Boolean {
         return parameters?.activation?.isDemo ?: true
     }

@@ -29,9 +29,18 @@ class WaveExtractor @Inject constructor(
     
     // Conditions de capture (période optionnelle)
     private var captureConditions: com.rex.transactions.domain.entities.CaptureConditions? = null
-    
+
+    // Limites configurables depuis Settings (fallback aux valeurs par défaut).
+    private var captureMaxPages: Int = 1000
+    private var captureMaxConsecutiveEmpty: Int = 10
+
     fun setCaptureConditions(conditions: com.rex.transactions.domain.entities.CaptureConditions?) {
         this.captureConditions = conditions
+    }
+
+    fun setCaptureLimits(maxPages: Int, maxConsecutiveEmpty: Int) {
+        this.captureMaxPages = maxPages.coerceAtLeast(1)
+        this.captureMaxConsecutiveEmpty = maxConsecutiveEmpty.coerceAtLeast(1)
     }
     
     override suspend fun extractTransactions(
@@ -108,9 +117,9 @@ class WaveExtractor @Inject constructor(
             delay(2000)
 
             var pageIndex = 0
-            val maxPages = 200         // safety upper bound (enough for distant periods)
+            val maxPages = captureMaxPages
             var consecutiveEmptyPages = 0
-            val maxConsecutiveEmpty = 5 // stop after 5 pages with no new items
+            val maxConsecutiveEmpty = captureMaxConsecutiveEmpty
             var reachedTargetPeriod = false // true once we've seen a date within the target range
 
             while (pageIndex < maxPages && consecutiveEmptyPages < maxConsecutiveEmpty) {
@@ -299,9 +308,9 @@ class WaveExtractor @Inject constructor(
             delay(2000)
 
             var pageIndex = 0
-            val maxPages = 200
+            val maxPages = captureMaxPages
             var consecutiveEmptyPages = 0
-            val maxConsecutiveEmpty = 5
+            val maxConsecutiveEmpty = captureMaxConsecutiveEmpty
             var reachedTargetPeriod = false
 
             while (pageIndex < maxPages && consecutiveEmptyPages < maxConsecutiveEmpty) {
@@ -358,7 +367,12 @@ class WaveExtractor @Inject constructor(
                         }
                     }
 
-                    if (rowKey in visitedKeys) continue
+                    Timber.d("Local: processing row $i/${elements.size} rowKey=$rowKey")
+
+                    if (rowKey in visitedKeys) {
+                        Timber.d("Local: row $i rowKey already in visitedKeys, skipping silently")
+                        continue
+                    }
                     visitedKeys.add(rowKey)
 
                     onTransactionScanned(rowDataForInfo.amount, rowDataForInfo.date)
@@ -367,6 +381,7 @@ class WaveExtractor @Inject constructor(
                     if (captureHistoryDao != null) {
                         val amount = rowDataForInfo.amount.replace(Regex("[^\\d]"), "").toDoubleOrNull() ?: 0.0
                         val datePrefix = extractDatePrefix(rowDataForInfo.date)
+                        Timber.d("Local: row $i dedup check amount=$amount datePrefix='$datePrefix'")
                         if (amount > 0 && datePrefix.isNotEmpty()) {
                             val count = captureHistoryDao.countByAmountAndDate(amount, datePrefix)
                             if (count > 0) {
@@ -377,7 +392,10 @@ class WaveExtractor @Inject constructor(
                     }
 
                     // Open modal and extract locally
-                    if (automationEngine.clickElement(freshElements[i])) {
+                    val clickable = freshElements[i].isClickable
+                    Timber.d("Local: row $i attempting click (isClickable=$clickable)")
+                    val clicked = automationEngine.clickElement(freshElements[i])
+                    if (clicked) {
                         delay(1200)
 
                         val parsed = localExtractionService.extractFromCurrentModal()
@@ -397,6 +415,8 @@ class WaveExtractor @Inject constructor(
 
                         automationEngine.pressBack()
                         delay(1500)
+                    } else {
+                        Timber.w("Local: clickElement returned false for row $i (rowKey=$rowKey, isClickable=$clickable)")
                     }
                 }
 

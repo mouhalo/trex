@@ -1,0 +1,38 @@
+// Clean task for deep cleaning the project
+task deepClean(type: Delete) {
+    group = 'cleanup'
+    description = 'Deep clean of all build artifacts and caches'
+    
+    doFirst {
+        println "🧹 Starting deep clean..."
+    }
+    
+    // Delete all build directories
+    delete rootProject.buildDir
+    delete project.buildDir
+    
+    // Delete .gradle directory
+    delete "$rootDir/.gradle"
+    
+    // Delete all generated directories
+    delete fileTree(dir: rootDir, include: '**/build/')
+    delete fileTree(dir: rootDir, include: '**/generated/')
+    
+    // Delete IDEA caches
+    delete "$rootDir/.idea/caches"
+    delete "$rootDir/.idea/libraries"
+    
+    // Delete Android specific caches
+    delete "$rootDir/.android"
+    delete "$rootDir/captures"
+    
+    doLast {
+        println "✅ Deep clean complete!"
+        println "Next steps:"
+        println "1. Sync project with Gradle files"
+        println "2. Rebuild project"
+    }
+}
+
+// Make clean task depend on deepClean
+clean.dependsOn deepClean

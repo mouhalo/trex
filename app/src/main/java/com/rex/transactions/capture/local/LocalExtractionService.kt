@@ -41,9 +41,13 @@ class LocalExtractionService @Inject constructor(
 
             val parsed = parser.parse(texts)
             if (parsed != null) {
-                Timber.d("LocalExtraction: parsed ${parsed.type} amount=${parsed.amount} id=${parsed.transactionId}")
+                Timber.d("LocalExtraction: parsed ${parsed.type} amount=${parsed.amount} id=${parsed.transactionId} date='${parsed.date}'")
+                if (parsed.date.isNullOrBlank()) {
+                    // Dump ALL texts so we can see where the date sits in real Wave UI
+                    Timber.w("LocalExtraction: date MISSING from modal. Full texts (${texts.size}): $texts")
+                }
             } else {
-                Timber.w("LocalExtraction: parsing failed for texts: ${texts.take(5)}")
+                Timber.w("LocalExtraction: parsing failed. Full texts (${texts.size}): $texts")
             }
             parsed
         } catch (e: Exception) {

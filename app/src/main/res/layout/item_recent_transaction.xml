@@ -5,87 +5,153 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginVertical="4dp"
-    app:cardCornerRadius="8dp"
-    app:cardElevation="2dp">
+    android:layout_marginVertical="6dp"
+    app:cardCornerRadius="18dp"
+    app:cardElevation="0dp"
+    app:strokeWidth="1dp"
+    app:strokeColor="@color/premium_outline_variant"
+    app:cardBackgroundColor="@color/premium_surface_container_low">
 
-    <LinearLayout
+    <androidx.constraintlayout.widget.ConstraintLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:padding="12dp"
-        android:gravity="center_vertical">
+        android:padding="14dp">
 
-        <!-- Service Icon and Info -->
-        <LinearLayout
+        <TextView
+            android:id="@+id/tv_service_icon"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:background="@drawable/circle_background"
+            android:gravity="center"
+            android:textColor="@color/white"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            tools:text="W"
+            tools:backgroundTint="@color/wave_blue"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <TextView
+            android:id="@+id/tv_service_name"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:orientation="vertical">
+            android:layout_marginStart="12dp"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:textColor="@color/premium_on_surface"
+            android:singleLine="true"
+            android:ellipsize="end"
+            tools:text="WAVE"
+            app:layout_constraintStart_toEndOf="@id/tv_service_icon"
+            app:layout_constraintTop_toTopOf="@id/tv_service_icon"
+            app:layout_constraintEnd_toStartOf="@id/tv_amount" />
 
-            <TextView
-                android:id="@+id/tv_service_name"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:textAppearance="@style/TextAppearance.Material3.BodyLarge"
-                android:textStyle="bold"
-                tools:text="Orange Money" />
+        <TextView
+            android:id="@+id/tv_amount"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            tools:text="-3 030"
+            tools:textColor="@color/premium_tertiary"
+            app:layout_constraintEnd_toStartOf="@id/tv_currency"
+            app:layout_constraintBaseline_toBaselineOf="@id/tv_service_name" />
 
-            <TextView
-                android:id="@+id/tv_recipient"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:textAppearance="@style/TextAppearance.Material3.BodyMedium"
-                android:textColor="?android:attr/textColorSecondary"
-                tools:text="Jean Dupont" />
+        <TextView
+            android:id="@+id/tv_currency"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:textSize="10sp"
+            android:text="F CFA"
+            android:textColor="@color/premium_on_surface_variant"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintBaseline_toBaselineOf="@id/tv_amount" />
 
-            <TextView
-                android:id="@+id/tv_reference"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:textAppearance="@style/TextAppearance.Material3.BodySmall"
-                android:textColor="?android:attr/textColorSecondary"
-                tools:text="Réf: TX123456" />
+        <TextView
+            android:id="@+id/tv_recipient"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:layout_marginTop="2dp"
+            android:textSize="12sp"
+            android:textColor="@color/premium_on_surface_variant"
+            android:singleLine="true"
+            android:ellipsize="end"
+            tools:text="Vers: Mbaye S T"
+            app:layout_constraintStart_toEndOf="@id/tv_service_icon"
+            app:layout_constraintTop_toBottomOf="@id/tv_service_name"
+            app:layout_constraintEnd_toEndOf="parent" />
 
-        </LinearLayout>
+        <TextView
+            android:id="@+id/tv_reference"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:layout_marginTop="2dp"
+            android:textSize="11sp"
+            android:textColor="@color/premium_outline"
+            android:singleLine="true"
+            android:ellipsize="end"
+            tools:text="Réf: T_XXXXXXXXXX"
+            app:layout_constraintStart_toEndOf="@id/tv_service_icon"
+            app:layout_constraintTop_toBottomOf="@id/tv_recipient"
+            app:layout_constraintEnd_toEndOf="parent" />
 
-        <!-- Amount and Date -->
+        <TextView
+            android:id="@+id/tv_date"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:layout_marginTop="8dp"
+            android:textSize="11sp"
+            android:textColor="@color/premium_outline"
+            tools:text="22/04/2026 à 13:48"
+            app:layout_constraintStart_toEndOf="@id/tv_service_icon"
+            app:layout_constraintTop_toBottomOf="@id/tv_reference" />
+
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:gravity="end">
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal"
+            android:gravity="end|center_vertical"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/tv_reference">
 
             <TextView
-                android:id="@+id/tv_amount"
+                android:id="@+id/tv_transaction_type"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:textAppearance="@style/TextAppearance.Material3.BodyLarge"
+                android:layout_height="22dp"
+                android:background="@drawable/rounded_badge"
+                android:paddingHorizontal="10dp"
+                android:gravity="center"
+                android:textSize="10sp"
+                android:textAllCaps="true"
                 android:textStyle="bold"
-                tools:text="+5,000 FCFA" />
-
-            <TextView
-                android:id="@+id/tv_date"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:textAppearance="@style/TextAppearance.Material3.BodySmall"
-                android:textColor="?android:attr/textColorSecondary"
-                tools:text="15/12/2024 14:30" />
+                android:letterSpacing="0.08"
+                tools:text="SORTIE"
+                tools:textColor="@color/premium_tertiary"
+                tools:backgroundTint="@color/premium_red_badge_bg" />
 
             <TextView
                 android:id="@+id/tv_confidence"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:textAppearance="@style/TextAppearance.Material3.BodySmall"
+                android:layout_height="22dp"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/rounded_badge"
+                android:paddingHorizontal="10dp"
+                android:gravity="center"
+                android:textSize="10sp"
+                android:textAllCaps="true"
                 android:textStyle="bold"
-                tools:text="95%" />
+                android:letterSpacing="0.08"
+                android:textColor="@color/premium_on_surface_variant"
+                android:backgroundTint="@color/premium_category_bg"
+                tools:text="BIEN-ÊTRE" />
 
         </LinearLayout>
 
-    </LinearLayout>
+    </androidx.constraintlayout.widget.ConstraintLayout>
 
 </com.google.android.material.card.MaterialCardView>

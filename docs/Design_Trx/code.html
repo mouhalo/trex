@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="fr"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&amp;family=Manrope:wght@600;700;800;900&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "tertiary-fixed-dim": "#ffb3b6",
+                        "primary-container": "#2e5bff",
+                        "on-tertiary-container": "#ffeceb",
+                        "on-primary-fixed": "#001356",
+                        "inverse-primary": "#124af0",
+                        "on-tertiary": "#68001a",
+                        "surface-container-highest": "#333538",
+                        "surface-bright": "#37393d",
+                        "on-error-container": "#ffdad6",
+                        "background": "#111316",
+                        "secondary-container": "#00a572",
+                        "surface": "#111316",
+                        "on-surface-variant": "#c4c5d9",
+                        "outline-variant": "#434656",
+                        "inverse-on-surface": "#2f3034",
+                        "on-surface": "#e2e2e6",
+                        "on-secondary-fixed": "#002113",
+                        "error-container": "#93000a",
+                        "inverse-surface": "#e2e2e6",
+                        "secondary-fixed-dim": "#4edea3",
+                        "on-primary-fixed-variant": "#0035be",
+                        "secondary-fixed": "#6ffbbe",
+                        "on-primary-container": "#efefff",
+                        "on-secondary": "#003824",
+                        "on-secondary-container": "#00311f",
+                        "secondary": "#4edea3",
+                        "on-background": "#e2e2e6",
+                        "surface-dim": "#111316",
+                        "outline": "#8e90a2",
+                        "on-error": "#690005",
+                        "surface-variant": "#333538",
+                        "error": "#ffb4ab",
+                        "surface-container-lowest": "#0c0e11",
+                        "primary-fixed": "#dde1ff",
+                        "primary": "#b8c3ff",
+                        "on-tertiary-fixed-variant": "#920028",
+                        "tertiary": "#ffb3b6",
+                        "surface-container": "#1e2023",
+                        "primary-fixed-dim": "#b8c3ff",
+                        "on-tertiary-fixed": "#40000c",
+                        "tertiary-fixed": "#ffdada",
+                        "surface-tint": "#b8c3ff",
+                        "surface-container-low": "#1a1c1f",
+                        "tertiary-container": "#d71142",
+                        "surface-container-high": "#282a2d",
+                        "on-secondary-fixed-variant": "#005236",
+                        "on-primary": "#002388"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "0.25rem",
+                        "lg": "0.5rem",
+                        "xl": "0.75rem",
+                        "full": "9999px"
+                    },
+                    "spacing": {
+                        "unit": "8px",
+                        "gutter": "12px",
+                        "section-margin": "32px",
+                        "card-gap": "16px",
+                        "container-padding": "24px"
+                    },
+                    "fontFamily": {
+                        "display-lg": ["Manrope"],
+                        "headline-md": ["Manrope"],
+                        "body-base": ["Inter"],
+                        "numeric-xl": ["Manrope"],
+                        "label-caps": ["Inter"]
+                    },
+                    "fontSize": {
+                        "display-lg": ["32px", {"lineHeight": "1.2", "letterSpacing": "-0.02em", "fontWeight": "700"}],
+                        "headline-md": ["20px", {"lineHeight": "1.4", "letterSpacing": "0.01em", "fontWeight": "600"}],
+                        "body-base": ["16px", {"lineHeight": "1.6", "letterSpacing": "0.01em", "fontWeight": "400"}],
+                        "numeric-xl": ["24px", {"lineHeight": "1", "letterSpacing": "-0.01em", "fontWeight": "700"}],
+                        "label-caps": ["12px", {"lineHeight": "1", "letterSpacing": "0.12em", "fontWeight": "600"}]
+                    }
+                },
+            },
+        }
+    </script>
+<style>
+        .glass-card {
+            background: rgba(30, 34, 39, 0.7);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .glass-edge {
+            border: 1px solid transparent;
+            background-image: linear-gradient(rgba(30,34,39,0.7), rgba(30,34,39,0.7)), radial-gradient(circle at top left, rgba(255,255,255,0.1), rgba(255,255,255,0.02));
+            background-origin: border-box;
+            background-clip: padding-box, border-box;
+        }
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+        ::-webkit-scrollbar {
+            display: none;
+        }
+    </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-[#0B0C0E] text-on-surface font-body-base antialiased min-h-screen pb-32">
+<!-- TopAppBar -->
+<header class="fixed top-0 w-full z-50 bg-[#0B0C0E]/80 backdrop-blur-xl border-b border-white/10">
+<div class="flex items-center justify-between px-6 py-4 w-full">
+<div class="flex items-center gap-4 flex-1">
+<span class="font-manrope text-xl font-black text-white tracking-widest">TREX</span>
+<div class="flex-1 max-w-xs relative ml-4">
+<span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-lg">search</span>
+<input class="w-full bg-[#0B0C0E] border border-white/10 rounded-full py-2 pl-10 pr-4 text-sm focus:outline-none focus:border-primary-container font-manrope" placeholder="Search transactions..." type="text"/>
+</div>
+</div>
+<button class="ml-4 text-slate-400 hover:bg-white/5 p-2 rounded-full transition-colors active:scale-95">
+<span class="material-symbols-outlined">tune</span>
+</button>
+</div>
+</header>
+<main class="pt-24 px-6 space-y-8">
+<!-- Financial Summary Section -->
+<section class="space-y-4">
+<div class="glass-card rounded-[2rem] p-6 relative overflow-hidden group">
+<div class="absolute inset-0 bg-gradient-to-br from-primary-container/20 to-transparent opacity-50"></div>
+<div class="relative z-10">
+<p class="font-label-caps text-label-caps text-on-surface-variant mb-2">SOLDE TOTAL</p>
+<h1 class="font-numeric-xl text-[40px] text-white tracking-tighter">-187 617 <span class="text-xl font-medium">F CFA</span></h1>
+</div>
+<div class="absolute top-6 right-6">
+<span class="material-symbols-outlined text-white/20 text-4xl">account_balance_wallet</span>
+</div>
+</div>
+<div class="grid grid-cols-2 gap-4">
+<div class="glass-card rounded-3xl p-4 border-l-4 border-secondary-container">
+<p class="font-label-caps text-[10px] text-on-surface-variant mb-1">ENTRÉES</p>
+<p class="font-numeric-xl text-secondary text-lg">+20 000 <span class="text-[10px]">F CFA</span></p>
+</div>
+<div class="glass-card rounded-3xl p-4 border-l-4 border-error-container">
+<p class="font-label-caps text-[10px] text-on-surface-variant mb-1">SORTIES</p>
+<p class="font-numeric-xl text-error text-lg">-207 617 <span class="text-[10px]">F CFA</span></p>
+</div>
+</div>
+</section>
+<!-- Filter Section -->
+<section class="space-y-6">
+<div class="space-y-4">
+<div class="flex items-center justify-between">
+<span class="font-label-caps text-[11px] text-on-surface-variant">PÉRIODE</span>
+</div>
+<div class="flex gap-2 overflow-x-auto pb-2 scroll-smooth">
+<button class="whitespace-nowrap px-6 py-2 rounded-full bg-primary-container text-on-primary-container font-manrope text-sm font-bold">Tout</button>
+<button class="whitespace-nowrap px-6 py-2 rounded-full glass-card text-on-surface-variant font-manrope text-sm hover:text-white">Aujourd'hui</button>
+<button class="whitespace-nowrap px-6 py-2 rounded-full glass-card text-on-surface-variant font-manrope text-sm hover:text-white">Cette semaine</button>
+</div>
+</div>
+<div class="space-y-4">
+<div class="flex items-center justify-between">
+<span class="font-label-caps text-[11px] text-on-surface-variant">TYPE</span>
+</div>
+<div class="flex gap-2 overflow-x-auto pb-2">
+<button class="whitespace-nowrap px-6 py-2 rounded-full glass-card text-on-surface-variant font-manrope text-sm hover:text-white">Tout</button>
+<button class="whitespace-nowrap px-6 py-2 rounded-full glass-card text-secondary font-manrope text-sm font-bold">Entrées</button>
+<button class="whitespace-nowrap px-6 py-2 rounded-full glass-card text-error font-manrope text-sm font-bold">Sorties</button>
+</div>
+</div>
+<div class="grid grid-cols-2 gap-3">
+<div class="relative">
+<select class="w-full bg-[#1E2227]/50 border border-white/10 rounded-xl py-3 px-4 text-sm appearance-none font-manrope text-white focus:ring-1 focus:ring-primary-container">
+<option>Service</option>
+<option>Wave</option>
+<option>Orange Money</option>
+</select>
+<span class="material-symbols-outlined absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none">expand_more</span>
+</div>
+<div class="relative">
+<select class="w-full bg-[#1E2227]/50 border border-white/10 rounded-xl py-3 px-4 text-sm appearance-none font-manrope text-white focus:ring-1 focus:ring-primary-container">
+<option>Catégorie</option>
+<option>Bien-être</option>
+<option>Véhicule</option>
+</select>
+<span class="material-symbols-outlined absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none">expand_more</span>
+</div>
+</div>
+</section>
+<!-- Transactions List -->
+<section class="space-y-4 pb-12">
+<div class="flex items-center justify-between px-2">
+<h3 class="font-headline-md text-headline-md text-white">Transactions</h3>
+<span class="text-[10px] font-label-caps text-slate-500">AVRIL 2026</span>
+</div>
+<!-- Transaction Card 1 -->
+<div class="glass-card rounded-2xl p-4 flex items-center gap-4 group active:scale-[0.98] transition-transform">
+<div class="w-12 h-12 rounded-full bg-primary-container flex items-center justify-center text-white font-black text-xl shadow-[0_0_15px_rgba(46,91,255,0.3)]">
+                    W
+                </div>
+<div class="flex-1 min-w-0">
+<div class="flex justify-between items-start">
+<div>
+<h4 class="font-manrope text-sm font-bold text-white">WAVE</h4>
+<p class="text-[11px] text-on-surface-variant truncate">Vers: Mbaye S T</p>
+</div>
+<div class="text-right">
+<p class="font-numeric-xl text-error text-base">-3 030 <span class="text-[10px]">F CFA</span></p>
+</div>
+</div>
+<div class="flex justify-between items-center mt-2">
+<span class="text-[10px] text-slate-500 font-manrope">22/04/2026 à 13:48</span>
+<div class="flex gap-2">
+<span class="text-[9px] px-2 py-0.5 rounded bg-error/10 text-error font-bold tracking-wider uppercase">SORTIE</span>
+<span class="text-[9px] px-2 py-0.5 rounded bg-white/5 text-slate-400 font-bold tracking-wider uppercase">BIEN-ÊTRE</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Transaction Card 2 -->
+<div class="glass-card rounded-2xl p-4 flex items-center gap-4 group active:scale-[0.98] transition-transform">
+<div class="w-12 h-12 rounded-full bg-[#FF6600] flex items-center justify-center text-white font-black text-xl">
+                    O
+                </div>
+<div class="flex-1 min-w-0">
+<div class="flex justify-between items-start">
+<div>
+<h4 class="font-manrope text-sm font-bold text-white">ORANGE MONEY</h4>
+<p class="text-[11px] text-on-surface-variant truncate">Ref: T_JBZ_99120</p>
+</div>
+<div class="text-right">
+<p class="font-numeric-xl text-secondary text-base">+15 000 <span class="text-[10px]">F CFA</span></p>
+</div>
+</div>
+<div class="flex justify-between items-center mt-2">
+<span class="text-[10px] text-slate-500 font-manrope">21/04/2026 à 09:12</span>
+<div class="flex gap-2">
+<span class="text-[9px] px-2 py-0.5 rounded bg-secondary/10 text-secondary font-bold tracking-wider uppercase">ENTRÉE</span>
+<span class="text-[9px] px-2 py-0.5 rounded bg-white/5 text-slate-400 font-bold tracking-wider uppercase">SALAIRE</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Transaction Card 3 -->
+<div class="glass-card rounded-2xl p-4 flex items-center gap-4 group active:scale-[0.98] transition-transform">
+<div class="w-12 h-12 rounded-full bg-slate-800 flex items-center justify-center text-white">
+<span class="material-symbols-outlined">directions_car</span>
+</div>
+<div class="flex-1 min-w-0">
+<div class="flex justify-between items-start">
+<div>
+<h4 class="font-manrope text-sm font-bold text-white">TOTAL ENERGIES</h4>
+<p class="text-[11px] text-on-surface-variant truncate">Ref: ST_GAS_201</p>
+</div>
+<div class="text-right">
+<p class="font-numeric-xl text-error text-base">-45 000 <span class="text-[10px]">F CFA</span></p>
+</div>
+</div>
+<div class="flex justify-between items-center mt-2">
+<span class="text-[10px] text-slate-500 font-manrope">20/04/2026 à 18:30</span>
+<div class="flex gap-2">
+<span class="text-[9px] px-2 py-0.5 rounded bg-error/10 text-error font-bold tracking-wider uppercase">SORTIE</span>
+<span class="text-[9px] px-2 py-0.5 rounded bg-white/5 text-slate-400 font-bold tracking-wider uppercase">VÉHICULE</span>
+</div>
+</div>
+</div>
+</div>
+</section>
+</main>
+<!-- FAB -->
+<button class="fixed right-6 bottom-28 w-16 h-16 bg-gradient-to-br from-primary-container to-blue-700 rounded-full flex items-center justify-center text-white shadow-[0_8px_25px_rgba(46,91,255,0.4)] active:scale-90 transition-transform z-40">
+<span class="material-symbols-outlined text-3xl">add</span>
+</button>
+<!-- BottomNavBar -->
+<nav class="fixed bottom-0 left-0 w-full h-20 bg-[#0B0C0E]/80 backdrop-blur-xl flex justify-around items-center px-4 pb-safe z-50 border-t border-white/10 rounded-t-2xl">
+<a class="flex flex-col items-center justify-center text-slate-500 hover:text-white transition-all active:scale-90 duration-200" href="#">
+<span class="material-symbols-outlined">home</span>
+<span class="font-manrope text-[10px] font-semibold uppercase tracking-wider">Home</span>
+</a>
+<a class="flex flex-col items-center justify-center text-slate-500 hover:text-white transition-all active:scale-90 duration-200" href="#">
+<span class="material-symbols-outlined">analytics</span>
+<span class="font-manrope text-[10px] font-semibold uppercase tracking-wider">Analytics</span>
+</a>
+<a class="flex flex-col items-center justify-center text-slate-500 hover:text-white transition-all active:scale-90 duration-200" href="#">
+<span class="material-symbols-outlined">receipt_long</span>
+<span class="font-manrope text-[10px] font-semibold uppercase tracking-wider">Activity</span>
+</a>
+<a class="flex flex-col items-center justify-center text-[#2E5BFF] drop-shadow-[0_0_8px_rgba(46,91,255,0.5)] active:scale-90 transition-transform duration-200" href="#">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">account_balance_wallet</span>
+<span class="font-manrope text-[10px] font-semibold uppercase tracking-wider">Wallet</span>
+</a>
+<a class="flex flex-col items-center justify-center text-slate-500 hover:text-white transition-all active:scale-90 duration-200" href="#">
+<span class="material-symbols-outlined">settings</span>
+<span class="font-manrope text-[10px] font-semibold uppercase tracking-wider">Settings</span>
+</a>
+</nav>
+</body></html>

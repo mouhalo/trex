@@ -5,87 +5,73 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginVertical="4dp"
-    app:cardCornerRadius="16dp"
+    android:layout_marginVertical="6dp"
+    app:cardCornerRadius="18dp"
     app:cardElevation="0dp"
-    app:strokeWidth="0dp"
-    app:cardBackgroundColor="@color/surface_dark">
+    app:strokeWidth="1dp"
+    app:strokeColor="@color/premium_outline_variant"
+    app:cardBackgroundColor="@color/premium_surface_container_low">
 
     <androidx.constraintlayout.widget.ConstraintLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:padding="16dp">
+        android:padding="14dp">
 
-        <!-- Service Icon -->
+        <!-- Service circle avatar -->
         <TextView
             android:id="@+id/tv_service_icon"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
             android:background="@drawable/circle_background"
             android:gravity="center"
-            android:textColor="@android:color/white"
-            android:textSize="20sp"
+            android:textColor="@color/white"
+            android:textSize="16sp"
             android:textStyle="bold"
-            tools:text="OM"
-            tools:backgroundTint="@color/orange"
+            tools:text="W"
+            tools:backgroundTint="@color/wave_blue"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent" />
 
-        <!-- Service Name -->
+        <!-- Service name -->
         <TextView
             android:id="@+id/tv_service_name"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="12dp"
-            android:textSize="15sp"
+            android:textSize="14sp"
             android:textStyle="bold"
-            android:textColor="@color/white"
-            tools:text="Orange Money"
+            android:textColor="@color/premium_on_surface"
+            android:singleLine="true"
+            android:ellipsize="end"
+            tools:text="WAVE"
             app:layout_constraintStart_toEndOf="@id/tv_service_icon"
             app:layout_constraintTop_toTopOf="@id/tv_service_icon"
             app:layout_constraintEnd_toStartOf="@id/tv_amount" />
-
-        <!-- Transaction Type Badge -->
-        <TextView
-            android:id="@+id/tv_transaction_type"
-            android:layout_width="wrap_content"
-            android:layout_height="24dp"
-            android:background="@drawable/rounded_badge"
-            android:paddingLeft="10dp"
-            android:paddingRight="10dp"
-            android:gravity="center"
-            android:textSize="11sp"
-            android:textAllCaps="true"
-            android:textColor="@android:color/white"
-            android:textStyle="bold"
-            tools:text="SORTIE"
-            tools:backgroundTint="@color/red"
-            app:layout_constraintEnd_toStartOf="@id/tv_amount"
-            app:layout_constraintTop_toTopOf="parent"
-            android:layout_marginEnd="8dp" />
 
         <!-- Amount -->
         <TextView
             android:id="@+id/tv_amount"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:textSize="18sp"
+            android:textSize="16sp"
             android:textStyle="bold"
-            tools:text="-75,000"
-            tools:textColor="@color/red"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintTop_toTopOf="parent" />
+            tools:text="-3 030"
+            tools:textColor="@color/premium_tertiary"
+            app:layout_constraintEnd_toStartOf="@id/tv_currency"
+            app:layout_constraintTop_toTopOf="@id/tv_service_icon"
+            app:layout_constraintBaseline_toBaselineOf="@id/tv_service_name" />
 
         <!-- Currency -->
         <TextView
             android:id="@+id/tv_currency"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:textSize="11sp"
+            android:layout_marginStart="4dp"
+            android:textSize="10sp"
             android:text="F CFA"
-            android:textColor="@color/gray"
+            android:textColor="@color/premium_on_surface_variant"
             app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/tv_amount" />
+            app:layout_constraintBaseline_toBaselineOf="@id/tv_amount" />
 
         <!-- Recipient -->
         <TextView
@@ -93,15 +79,17 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="12dp"
-            android:layout_marginTop="4dp"
-            android:textSize="13sp"
-            android:textColor="@color/gray"
-            tools:text="Vers: UBA PC 001-884"
+            android:layout_marginTop="2dp"
+            android:textSize="12sp"
+            android:textColor="@color/premium_on_surface_variant"
+            android:singleLine="true"
+            android:ellipsize="end"
+            tools:text="Vers: Mbaye S T"
             app:layout_constraintStart_toEndOf="@id/tv_service_icon"
             app:layout_constraintTop_toBottomOf="@id/tv_service_name"
-            app:layout_constraintEnd_toStartOf="@id/tv_source" />
+            app:layout_constraintEnd_toEndOf="parent" />
 
-        <!-- Reference -->
+        <!-- Reference (just ID, no source suffix) -->
         <TextView
             android:id="@+id/tv_reference"
             android:layout_width="0dp"
@@ -109,36 +97,69 @@
             android:layout_marginStart="12dp"
             android:layout_marginTop="2dp"
             android:textSize="11sp"
-            android:textColor="@color/gray_light"
-            tools:text="Réf: CO250528.2103.B80514 • SMS"
+            android:textColor="@color/premium_outline"
+            android:singleLine="true"
+            android:ellipsize="end"
+            tools:text="Réf: T_XXXXXXXXXX"
             app:layout_constraintStart_toEndOf="@id/tv_service_icon"
             app:layout_constraintTop_toBottomOf="@id/tv_recipient"
             app:layout_constraintEnd_toEndOf="parent" />
 
-        <!-- Source Badge -->
-        <TextView
-            android:id="@+id/tv_source"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:textSize="10sp"
-            android:textColor="@color/gray_light"
-            tools:text="SMS"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/tv_currency"
-            android:layout_marginTop="4dp" />
-
         <!-- Date -->
         <TextView
             android:id="@+id/tv_date"
-            android:layout_width="0dp"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="12dp"
             android:layout_marginTop="8dp"
             android:textSize="11sp"
-            android:textColor="@color/gray_light"
-            tools:text="25/08/2025 à 21:03"
+            android:textColor="@color/premium_outline"
+            tools:text="22/04/2026 à 13:48"
             app:layout_constraintStart_toEndOf="@id/tv_service_icon"
             app:layout_constraintTop_toBottomOf="@id/tv_reference" />
+
+        <!-- Tags row: type badge + category badge -->
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal"
+            android:gravity="end|center_vertical"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/tv_reference">
+
+            <TextView
+                android:id="@+id/tv_transaction_type"
+                android:layout_width="wrap_content"
+                android:layout_height="22dp"
+                android:background="@drawable/rounded_badge"
+                android:paddingHorizontal="10dp"
+                android:gravity="center"
+                android:textSize="10sp"
+                android:textAllCaps="true"
+                android:textStyle="bold"
+                android:letterSpacing="0.08"
+                tools:text="SORTIE"
+                tools:textColor="@color/premium_tertiary"
+                tools:backgroundTint="@color/premium_red_badge_bg" />
+
+            <TextView
+                android:id="@+id/tv_source"
+                android:layout_width="wrap_content"
+                android:layout_height="22dp"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/rounded_badge"
+                android:paddingHorizontal="10dp"
+                android:gravity="center"
+                android:textSize="10sp"
+                android:textAllCaps="true"
+                android:textStyle="bold"
+                android:letterSpacing="0.08"
+                android:textColor="@color/premium_on_surface_variant"
+                android:backgroundTint="@color/premium_category_bg"
+                tools:text="BIEN-ÊTRE" />
+
+        </LinearLayout>
 
     </androidx.constraintlayout.widget.ConstraintLayout>
 

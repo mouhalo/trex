@@ -261,6 +261,43 @@ class ModalTextParserTest {
     }
 
     @Test
+    fun `parse real Wave modal with equals separator between labels and values`() {
+        // Actual Wave UI emits "=" as a text node between each label and its
+        // value. Regression guard for bug where date was extracted as "=".
+        val texts = listOf(
+            "-2.500F", "Paiement Lavage pro", "Partager",
+            "Statut", "=", "✅ Effectué",
+            "Frais", "=", "0F",
+            "Date et heure", "=", "20 avr. 2026 5:44 PM",
+            "Nouveau solde", "=", "12.500F",
+            "ID de transaction", "=", "T_TLD6Z65BQXEHLMN7",
+            "En partenariat avec Wave Digital Finance."
+        )
+        val r = parser.parse(texts)!!
+        assertEquals(ModalTextParser.WaveTransactionType.PAIEMENT_MARCHAND, r.type)
+        assertEquals(2500L, r.amount)
+        assertEquals("20 avr. 2026 5:44 PM", r.date)
+        assertEquals("EFFECTUE", r.status)
+        assertEquals(0L, r.fee)
+        assertEquals(12500L, r.balanceAfter)
+        assertEquals("T_TLD6Z65BQXEHLMN7", r.transactionId)
+    }
+
+    @Test
+    fun `parse falls back to regex when Date label is missing`() {
+        // Simulates a Wave UI variant where "Date et heure" label is absent
+        // but the date text is still present in the modal.
+        val texts = listOf(
+            "-1.000F", "Paiement Test Shop", "Partager",
+            "Statut", "Effectué",
+            "15 avr. 2026 10:30 AM",
+            "ID de transaction", "T_ABC123"
+        )
+        val r = parser.parse(texts)!!
+        assertEquals("15 avr. 2026 10:30 AM", r.date)
+    }
+
+    @Test
     fun `classifyType detects types correctly`() {
         assertEquals(ModalTextParser.WaveTransactionType.ENVOI_P2P, parser.classifyType("À CHEIKH 77 447 57 78"))
         assertEquals(ModalTextParser.WaveTransactionType.RECEPTION_P2P, parser.classifyType("De Sylvie P 77 558 80 28"))
